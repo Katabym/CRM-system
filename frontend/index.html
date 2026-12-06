@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CRM — Панель</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div class="app">
+    <!-- Шапка -->
+    <header class="topbar">
+      <div class="brand">CRM&nbsp;·&nbsp;Управление задачами</div>
+      <div class="spacer"></div>
+      <div id="userLabel" class="muted" style="margin-right:8px;"></div>
+      <button class="icon-btn" id="bellBtn" title="Уведомления">
+        🔔<span class="badge hidden" id="notifBadge"></span>
+      </button>
+      <button class="icon-btn" id="logoutBtn" title="Выйти">🚪</button>
+    </header>
+
+    <div class="main">
+      <!-- Боковая панель -->
+      <aside class="sidebar" id="sidebar"></aside>
+      <!-- Контент -->
+      <main class="content" id="content"></main>
+    </div>
+  </div>
+
+  <!-- Выдвижная панель уведомлений -->
+  <div class="drawer" id="drawer">
+    <div class="drawer-head">
+      <h3>Уведомления</h3>
+      <button class="link-btn" id="markAllRead">Прочитать все</button>
+      <button class="modal-close" id="drawerClose">×</button>
+    </div>
+    <div class="drawer-body" id="drawerBody"></div>
+    <div class="drawer-foot">
+      <button class="btn btn-outline btn-block" id="tgConnectBtn">Подключить Telegram</button>
+      <div id="tgStatus" class="muted" style="margin-top:8px;font-size:12px;"></div>
+    </div>
+  </div>
+
+  <!-- Контейнер модальных окон -->
+  <div id="modalRoot"></div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/modal.js"></script>
+  <script src="/js/taskModal.js"></script>
+  <script src="/js/app.js"></script>
+  <script src="/js/tasks.js"></script>
+  <script src="/js/employees.js"></script>
+  <script src="/js/exports.js"></script>
+  <script src="/js/stats.js"></script>
+  <script src="/js/notifications.js"></script>
+</body>
+</html>

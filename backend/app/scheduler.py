@@ -1,0 +1,96 @@
+"""Фоновый планировщик: проверка дедлайнов и рассылка уведомлений.
+
+Логика:
+- за 2 дня до дедлайна и каждый день до него — уведомление "срок подходит к концу";
+- после наступления дедлайна, если задача не завершена — уведомление о просрочке;
+- при переносе дедлайна метка уведомления сбрасывается (см. tasks.update_task),
+  поэтому уведомления пересчитываются заново.
+Уведомления дублируются на email и в Telegram (через notifier).
+"""
+from __future__ import annotations
+
+import logging
+from datetime import timedelta
+
+from apscheduler.schedulers.background import BackgroundScheduler
+from sqlalchemy import select
+
+from .database import SessionLocal
+from .models import NotificationType, Task, TaskStatus
+from .services.notifier import notify_user
+from .timeutil import today_msk
+
+logger = logging.getLogger("crm.scheduler")
+scheduler = BackgroundScheduler(timezone="Europe/Moscow")
+
+# За сколько дней до дедлайна начинать напоминать
+SOON_DAYS = 2
+
+
+def check_deadlines() -> None:
+    today = today_msk()
+    horizon = today + timedelta(days=SOON_DAYS)
+    db = SessionLocal()
+    try:
+        tasks = db.scalars(
+            select(Task).where(
+                Task.status != TaskStatus.done,
+                Task.deadline.is_not(None),
+                Task.deadline <= horizon,  # дедлайн в ближайшие 2 дня, сегодня или просрочен
+            )
+        ).unique().all()
+
+        for task in tasks:
+            if task.last_notified_day == today:
+                continue  # уже уведомляли сегодня
+
+            days = (task.deadline - today).days
+            recipients = {a.id: a for a in task.assignees}
+            if task.creator_id not in recipients:
+                recipients[task.creator_id] = task.creator
+
+            if days < 0:
+                ntype = NotificationType.overdue
+                text = (
+                    f"Просрочен дедлайн задачи «{task.title}» "
+                    f"(срок был {task.deadline.isoformat()}, просрочка {-days} дн.)."
+                )
+                subject = "CRM: просрочен дедлайн"
+            else:
+                ntype = NotificationType.deadline_soon
+                if days == 0:
+                    when = "сегодня"
+                elif days == 1:
+                    when = "завтра"
+                else:
+                    when = f"через {days} дн."
+                text = f"Приближается дедлайн задачи «{task.title}» — {when} ({task.deadline.isoformat()})."
+                subject = "CRM: приближается дедлайн"
+
+            for user in recipients.values():
+                notify_user(db, user, ntype, text, task.id, email_subject=subject)
+
+            task.last_notified_day = today
+
+        db.commit()
+    except Exception as exc:  # noqa: BLE001
+        logger.error("Ошибка проверки дедлайнов: %s", exc)
+        db.rollback()
+    finally:
+        db.close()
+
+
+def start_scheduler() -> None:
+    if scheduler.running:
+        return
+    # раз в день в 09:00; при желании можно добавить интервал
+    scheduler.add_job(check_deadlines, "cron", hour=9, minute=0, id="deadline_check")
+    # однократный прогон при старте
+    scheduler.add_job(check_deadlines, "date", id="deadline_check_startup")
+    scheduler.start()
+    logger.info("Планировщик дедлайнов запущен")
+
+
+def shutdown_scheduler() -> None:
+    if scheduler.running:
+        scheduler.shutdown(wait=False)

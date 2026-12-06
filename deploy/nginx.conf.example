@@ -1,0 +1,51 @@
+# Пример конфигурации nginx для CRM на VPS с доменом в зоне .ru и HTTPS.
+# Замените crm.example.ru на ваш домен и проверьте путь к сертификатам.
+#
+# 1. Скопируйте в /etc/nginx/sites-available/crm.conf
+# 2. ln -s /etc/nginx/sites-available/crm.conf /etc/nginx/sites-enabled/
+# 3. certbot --nginx -d crm.example.ru   (сертификат Let's Encrypt подставит SSL-блок сам)
+# 4. nginx -t && systemctl reload nginx
+
+# --- HTTP: ACME-челлендж + редирект на HTTPS ---
+server {
+    listen 80;
+    server_name crm.example.ru;
+
+    # Для выпуска/обновления сертификата Let's Encrypt
+    location /.well-known/acme-challenge/ {
+        root /var/www/html;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+# --- HTTPS: reverse proxy к FastAPI ---
+server {
+    listen 443 ssl http2;
+    server_name crm.example.ru;
+
+    # Пути по умолчанию создаёт certbot (Let's Encrypt). Если сертификат другой — поправьте.
+    ssl_certificate     /etc/letsencrypt/live/crm.example.ru/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/crm.example.ru/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers on;
+
+    # Размер тела — с запасом для вложений (задачи: до 20 МБ)
+    client_max_body_size 25m;
+
+    # Время ожидания ответа API
+    proxy_read_timeout 120s;
+
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+    }
+}

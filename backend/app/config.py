@@ -1,0 +1,73 @@
+"""Конфигурация приложения, читается из .env через pydantic-settings."""
+from __future__ import annotations
+
+import os
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Каталог backend/
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=str(BASE_DIR / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    # Приложение
+    secret_key: str = "change-me"
+    access_token_expire_minutes: int = 720
+    public_base_url: str = "http://127.0.0.1:8000"
+    host: str = "127.0.0.1"
+    port: int = 8000
+    data_dir: str = "../data"
+    seed_demo: int = 1
+
+    # Email
+    mail_mode: str = "log"  # log | smtp
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = "CRM <noreply@example.com>"
+    smtp_tls: int = 1
+
+    # Telegram
+    telegram_bot_token: str = ""
+    telegram_mode: str = "polling"  # polling | webhook
+    telegram_webapp_url: str = "http://127.0.0.1:8000"
+    telegram_webhook_base: str = ""
+    # Прокси для доступа к Telegram API (например socks5://127.0.0.1:10808).
+    # Пусто — без прокси (нужен прямой доступ к Telegram).
+    telegram_proxy: str = ""
+
+    @property
+    def data_path(self) -> Path:
+        raw = Path(self.data_dir)
+        # Абсолютный путь (например /var/lib/crm/data) используем как есть,
+        # относительный — от каталога backend/.
+        p = (raw if raw.is_absolute() else (BASE_DIR / raw)).resolve()
+        p.mkdir(parents=True, exist_ok=True)
+        (p / "uploads").mkdir(exist_ok=True)
+        (p / "exports").mkdir(exist_ok=True)
+        return p
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_path / "crm.db"
+
+    @property
+    def database_url(self) -> str:
+        return f"sqlite:///{self.db_path.as_posix()}"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+settings = get_settings()

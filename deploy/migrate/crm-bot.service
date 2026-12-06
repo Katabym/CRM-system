@@ -1,0 +1,20 @@
+[Unit]
+Description=CRM Telegram Bot (aiogram, polling)
+After=network.target crm-api.service
+Wants=crm-api.service
+
+[Service]
+Type=simple
+User=crm
+Group=crm
+WorkingDirectory=/opt/crm/backend
+ExecStart=/opt/crm/.venv/bin/python -m bot.bot
+Restart=always
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

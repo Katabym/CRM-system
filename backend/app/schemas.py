@@ -1,0 +1,193 @@
+"""Pydantic-схемы запросов и ответов."""
+from __future__ import annotations
+
+from datetime import date, datetime
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
+
+from .models import NotificationType, Role, TaskStatus, TaskTag, UserStatus
+
+
+# ---------- Auth / Users ----------
+class RegisterIn(BaseModel):
+    full_name: str = Field(min_length=1, max_length=200)
+    position: str = ""
+    birth_date: date | None = None
+    email: EmailStr
+    password: str = Field(min_length=4, max_length=128)
+
+
+class LoginIn(BaseModel):
+    email: EmailStr
+    password: str
+
+
+class TokenOut(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: "UserOut"
+
+
+class UserShort(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    full_name: str
+    position: str = ""
+
+
+class UserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    full_name: str
+    position: str = ""
+    birth_date: date | None = None
+    email: EmailStr
+    role: Role
+    status: UserStatus
+    telegram_chat_id: str | None = None
+    created_at: datetime
+
+
+class UserWithStats(UserOut):
+    total_tasks: int = 0
+    closed_this_month: int = 0
+
+
+class UserCreateByAdmin(BaseModel):
+    full_name: str
+    position: str = ""
+    birth_date: date | None = None
+    email: EmailStr
+    password: str = Field(min_length=4, max_length=128)
+    role: Role = Role.worker
+
+
+class RoleUpdate(BaseModel):
+    role: Role
+
+
+# ---------- Projects ----------
+class ProjectOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    name: str
+    is_default: bool
+
+
+class ProjectCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+
+
+# ---------- Tasks ----------
+class CommentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    text: str
+    created_at: datetime
+    author: UserShort
+
+
+class AttachmentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    filename: str
+    size: int
+
+
+class TaskListItem(BaseModel):
+    """Строка в таблице задач."""
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    project_id: int
+    title: str
+    tag: TaskTag
+    status: TaskStatus
+    deadline: date | None = None
+    created_at: datetime
+    creator: UserShort
+    assignees: list[UserShort] = []
+
+
+class TaskDetail(TaskListItem):
+    description: str = ""
+    stages: str = ""
+    initiator_comment: str = ""
+    completed_at: datetime | None = None
+    comments: list[CommentOut] = []
+    attachments: list[AttachmentOut] = []
+    days_left: int | None = None  # оставшийся срок до дедлайна (может быть < 0)
+
+
+class TaskCreate(BaseModel):
+    project_id: int
+    title: str = Field(min_length=1, max_length=300)
+    description: str = ""
+    stages: str = ""
+    tag: TaskTag = TaskTag.normal
+    status: TaskStatus = TaskStatus.unassigned
+    deadline: date | None = None
+    initiator_comment: str = ""
+    assignee_ids: list[int] = []
+
+
+class TaskUpdate(BaseModel):
+    title: str | None = None
+    description: str | None = None
+    stages: str | None = None
+    tag: TaskTag | None = None
+    status: TaskStatus | None = None
+    deadline: date | None = None
+    initiator_comment: str | None = None
+    assignee_ids: list[int] | None = None
+
+
+class CommentCreate(BaseModel):
+    text: str = Field(min_length=1)
+
+
+# ---------- Notifications ----------
+class NotificationOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    type: NotificationType
+    message: str
+    created_at: datetime
+    is_read: bool
+    task_id: int | None = None
+
+
+class TelegramLinkOut(BaseModel):
+    code: str
+    bot_username: str | None = None
+    instructions: str
+
+
+# ---------- Exports ----------
+class ExportOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    kind: str
+    period_from: date | None = None
+    period_to: date | None = None
+    filename: str
+    created_at: datetime
+
+
+class PeriodIn(BaseModel):
+    date_from: date
+    date_to: date
+
+
+# ---------- Stats ----------
+class StatsOut(BaseModel):
+    total: int
+    unassigned: int
+    in_progress: int
+    done: int
+    done_this_month: int
+    overdue: int
+    due_soon: int  # дедлайн в ближайшие 2 дня
+    by_project: list[dict]
+
+
+TokenOut.model_rebuild()
