@@ -28,14 +28,18 @@ const TaskModal = (function () {
       : '<span class="muted">не назначены</span>';
 
     const deadlineCls = task.days_left !== null && task.days_left < 0 ? "deadline-over" : "";
-    const filesHtml = task.attachments.length
-      ? task.attachments
+    const docs = task.documents || [];
+    const filesHtml = docs.length
+      ? docs
           .map(
             (f) =>
-              `<div><a href="#" data-att="${f.id}">📎 ${U.esc(f.filename)}</a> <span class="muted">(${Math.round(f.size / 1024)} КБ)</span></div>`
+              `<div class="doc-row"><a href="#" data-doc="${f.id}">📄 ${U.esc(f.filename)}</a>
+                <span class="muted">(${Math.round((f.size || 0) / 1024)} КБ)</span>
+                ${canEdit ? `<span class="doc-unlink" data-unlink="${f.id}" title="Открепить">✕</span>` : ""}
+              </div>`
           )
           .join("")
-      : '<span class="muted">нет вложений</span>';
+      : '<span class="muted">документов нет</span>';
 
     const commentsHtml = task.comments.length
       ? task.comments
@@ -109,9 +113,10 @@ const TaskModal = (function () {
 
     const attachBlock = canEdit
       ? `
-      <div class="field" style="margin-top:10px;">
+      <div class="field" style="margin-top:10px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
         <input type="file" id="attachFile" />
-        <button class="btn btn-sm" id="attachBtn" style="margin-top:6px;">Прикрепить файл</button>
+        <button class="btn btn-sm" id="attachBtn">Загрузить в задачу</button>
+        <button class="btn btn-sm btn-outline" id="pickDocBtn">Выбрать из Хранилища</button>
       </div>`
       : "";
 
@@ -132,7 +137,7 @@ const TaskModal = (function () {
       <div class="section-title">Комментарий инициатора</div>
       <div>${multiline(task.initiator_comment)}</div>
 
-      <div class="section-title">Вложения</div>
+      <div class="section-title">Документы</div>
       <div id="filesHolder">${filesHtml}</div>
       ${attachBlock}
 
@@ -168,18 +173,22 @@ const TaskModal = (function () {
       openTask(taskId, { second: keep, onDeleted: opts.onDeleted });
     }
 
-    // ---- скачивание вложений ----
-    handle.modal.querySelectorAll("[data-att]").forEach((a) => {
-      a.addEventListener("click", async (e) => {
+    // ---- документы: открыть карточку / открепить ----
+    handle.modal.querySelectorAll("[data-doc]").forEach((a) => {
+      a.addEventListener("click", (e) => {
         e.preventDefault();
-        const res = await API.get("/api/tasks/attachments/" + a.getAttribute("data-att") + "/download");
-        const blob = await res.blob();
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = a.textContent.replace("📎 ", "").trim();
-        link.click();
-        URL.revokeObjectURL(url);
+        Storage.openDocument(Number(a.getAttribute("data-doc")));
+      });
+    });
+    handle.modal.querySelectorAll("[data-unlink]").forEach((x) => {
+      x.addEventListener("click", async () => {
+        if (!confirm("Открепить документ от задачи? Сам файл останется в Хранилище.")) return;
+        try {
+          await API.del(`/api/tasks/${taskId}/documents/${x.getAttribute("data-unlink")}`);
+          U.toast("Документ откреплён");
+          window.dispatchEvent(new Event("tasks-changed"));
+          reopen();
+        } catch (e) { U.toast(e.message, true); }
       });
     });
 
@@ -295,6 +304,20 @@ const TaskModal = (function () {
           U.toast(e.message, true);
         }
       });
+
+      const pickBtn = handle.modal.querySelector("#pickDocBtn");
+      if (pickBtn) {
+        pickBtn.addEventListener("click", () =>
+          Storage.pickDocument(async (docId) => {
+            try {
+              await API.post(`/api/tasks/${taskId}/documents/${docId}`);
+              U.toast("Документ прикреплён");
+              window.dispatchEvent(new Event("tasks-changed"));
+              reopen();
+            } catch (e) { U.toast(e.message, true); }
+          })
+        );
+      }
     }
 
     // ---- комментарий ----

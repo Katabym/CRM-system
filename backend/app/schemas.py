@@ -109,6 +109,55 @@ class AttachmentOut(BaseModel):
     size: int
 
 
+class DocumentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    filename: str
+    size: int
+    mime: str = ""
+    description: str = ""
+    folder_id: int | None = None
+    project_id: int | None = None
+    contractor_id: int | None = None
+    uploaded_by: int | None = None
+    uploader: UserShort | None = None
+    created_at: datetime
+
+
+class DocumentPage(BaseModel):
+    items: list[DocumentOut]
+    total: int
+    page: int
+    size: int
+
+
+class FolderOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    name: str
+    parent_id: int | None = None
+    documents_count: int = 0
+    children_count: int = 0
+
+
+class FolderCreate(BaseModel):
+    name: str = Field(min_length=1)
+    parent_id: int | None = None
+
+
+class FolderUpdate(BaseModel):
+    name: str | None = None
+    parent_id: int | None = None
+
+
+class DocumentUpdate(BaseModel):
+    filename: str | None = None
+    description: str | None = None
+    folder_id: int | None = None
+    project_id: int | None = None
+    contractor_id: int | None = None
+
+
 class TaskListItem(BaseModel):
     """Строка в таблице задач."""
     model_config = ConfigDict(from_attributes=True)
@@ -137,6 +186,7 @@ class TaskDetail(TaskListItem):
     completed_at: datetime | None = None
     comments: list[CommentOut] = []
     attachments: list[AttachmentOut] = []
+    documents: list[DocumentOut] = []
     days_left: int | None = None  # оставшийся срок до дедлайна (может быть < 0)
     # права текущего пользователя (считает сервер)
     can_edit: bool = False

@@ -15,6 +15,7 @@ import logging
 import shutil
 from collections.abc import Callable
 from datetime import datetime
+from pathlib import Path
 
 from sqlalchemy import text
 from sqlalchemy.engine import Connection, Engine
@@ -154,12 +155,95 @@ def _m003_task_status_and_recurrence(conn: Connection) -> None:
     conn.execute(text("CREATE INDEX IF NOT EXISTS ix_tasks_series_id ON tasks (series_id)"))
 
 
+def _m004_storage_from_attachments(conn: Connection) -> None:
+    """Перенести старые вложения задач в Хранилище.
+
+    Таблицы folders/documents/task_documents создаёт create_all.
+    Файлы копируются в data/storage/ГГГГ/ММ/.
+    """
+    import shutil
+    import uuid
+
+    from .config import settings
+
+    if not _table_exists(conn, "attachments") or not _table_exists(conn, "documents"):
+        return
+
+    rows = conn.execute(
+        text("select id, task_id, filename, path, size, created_at from attachments order by id")
+    ).fetchall()
+    if not rows:
+        return
+
+    folder = conn.execute(
+        text("select id from folders where name='Вложения задач' and parent_id is null")
+    ).fetchone()
+    if folder:
+        folder_id = folder[0]
+    else:
+        cur = conn.execute(
+            text(
+                "insert into folders (name, parent_id, created_by, created_at) "
+                "values ('Вложения задач', NULL, NULL, :t)"
+            ),
+            {"t": datetime.now()},
+        )
+        folder_id = cur.lastrowid
+
+    storage_root = settings.data_path / "storage"
+    moved = 0
+    for att_id, task_id, filename, path, size, created_at in rows:
+        stored = ""
+        src = Path(path) if path else None
+        if src and src.exists():
+            try:
+                year = (created_at or datetime.now().strftime("%Y"))[:4] if isinstance(created_at, str) else str(datetime.now().year)
+                month = None
+                if isinstance(created_at, str) and len(created_at) >= 7:
+                    month = created_at[5:7]
+                month = month or f"{datetime.now().month:02d}"
+                ext = src.suffix.lower()
+                rel_dir = Path(year) / month
+                (storage_root / rel_dir).mkdir(parents=True, exist_ok=True)
+                stored_name = f"{rel_dir.as_posix()}/{uuid.uuid4().hex}{ext}"
+                shutil.copy2(src, storage_root / stored_name)
+                stored = stored_name
+            except Exception:  # noqa: BLE001
+                stored = ""
+
+        cur = conn.execute(
+            text(
+                "insert into documents (folder_id, filename, stored_name, size, mime, description,"
+                " project_id, contractor_id, uploaded_by, created_at) "
+                "values (:folder_id, :filename, :stored, :size, '', :descr, NULL, NULL, NULL, :created_at)"
+            ),
+            {
+                "folder_id": folder_id,
+                "filename": filename or "файл",
+                "stored": stored,
+                "size": size or 0,
+                "descr": "Перенесено из вложений задачи",
+                "created_at": created_at or datetime.now(),
+            },
+        )
+        doc_id = cur.lastrowid
+        conn.execute(
+            text("insert or ignore into task_documents (task_id, document_id) values (:t, :d)"),
+            {"t": task_id, "d": doc_id},
+        )
+        moved += 1
+
+    if moved:
+        logger.info("Миграция: в Хранилище перенесено вложений: %s", moved)
+
+
 Migration = tuple[int, str, Callable[[Connection], None]]
 
 MIGRATIONS: list[Migration] = [
     (1, "users.phone", _m001_user_phone),
     (2, "notifications без uq_notif_dedup + sent_sms", _m002_notifications_dedup),
     (3, "tasks: статус assigned + поля регулярности", _m003_task_status_and_recurrence),
+    (4, "attachments -> Хранилище", _m004_storage_from_attachments),
 ]
 
 

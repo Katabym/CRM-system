@@ -398,6 +398,43 @@ table.data tbody tr:last-child td { border-bottom: none; }
   .cal-daylist { display: block; }
   .cal-week { grid-template-rows: none !important; }
 }
+
+/* ---------- Хранилище ---------- */
+.storage-layout { display: flex; gap: 14px; align-items: flex-start; }
+.st-tree {
+  width: 250px; flex: 0 0 250px; background: var(--bg-panel);
+  border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 10px 8px; box-shadow: var(--shadow); max-height: 70vh; overflow-y: auto;
+}
+.st-folder {
+  display: flex; align-items: center; gap: 6px; padding: 6px 8px;
+  border-radius: var(--radius-sm); cursor: pointer; font-size: 13px; font-weight: 600;
+}
+.st-folder:hover { background: var(--green-light); }
+.st-folder.active { background: var(--green); color: #fff; }
+.st-fname { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-fcount { font-size: 11px; color: var(--text-muted); }
+.st-folder.active .st-fcount { color: #d9ece3; }
+.st-fbtns { display: none; gap: 4px; }
+.st-folder:hover .st-fbtns { display: flex; }
+.st-fbtn { font-size: 12px; color: var(--text-muted); padding: 0 2px; }
+.st-fbtn:hover { color: var(--red); }
+.st-folder.active .st-fbtn { color: #eaf5ef; }
+.st-fnew { color: var(--green-dark); font-weight: 600; }
+.st-main { flex: 1; min-width: 0; }
+.st-main.drag { outline: 2px dashed var(--green); outline-offset: 6px; border-radius: var(--radius); }
+.st-pager { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 13px; }
+.doc-actions { white-space: nowrap; }
+.doc-actions .btn { padding: 2px 7px; margin-left: 2px; }
+.nowrap { white-space: nowrap; }
+.doc-row { padding: 3px 0; }
+.doc-row a { font-weight: 600; }
+.doc-unlink { color: var(--text-muted); cursor: pointer; margin-left: 6px; font-size: 12px; }
+.doc-unlink:hover { color: var(--red); }
+@media (max-width: 860px) {
+  .storage-layout { flex-direction: column; }
+  .st-tree { width: 100%; flex: none; max-height: 220px; }
+}
 .emp-task-row .left { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .mark-done { color: var(--green); font-weight: 700; }
 .mark-progress { color: var(--blue); font-weight: 700; }

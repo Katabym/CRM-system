@@ -181,6 +181,9 @@ class Task(Base):
     attachments: Mapped[list["Attachment"]] = relationship(
         back_populates="task", cascade="all, delete-orphan", lazy="selectin"
     )
+    documents: Mapped[list["Document"]] = relationship(
+        secondary="task_documents", lazy="selectin", order_by="Document.id"
+    )
 
 
 class Comment(Base):
@@ -207,6 +210,54 @@ class Attachment(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now_msk)
 
     task: Mapped["Task"] = relationship(back_populates="attachments")
+
+
+# ---------------------------------------------------------------------------
+# Хранилище документов
+# ---------------------------------------------------------------------------
+
+class Folder(Base):
+    """Папка хранилища. Вложенность через parent_id."""
+
+    __tablename__ = "folders"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    parent_id: Mapped[int | None] = mapped_column(ForeignKey("folders.id"), nullable=True, index=True)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_msk)
+
+
+class Document(Base):
+    """Документ хранилища. Файл лежит на диске в data/storage/ГГГГ/ММ/uuid.ext."""
+
+    __tablename__ = "documents"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    folder_id: Mapped[int | None] = mapped_column(ForeignKey("folders.id"), nullable=True, index=True)
+    filename: Mapped[str] = mapped_column(String(300))       # как видит пользователь
+    stored_name: Mapped[str] = mapped_column(String(400))    # относительный путь на диске
+    size: Mapped[int] = mapped_column(Integer, default=0)
+    mime: Mapped[str] = mapped_column(String(150), default="")
+    description: Mapped[str] = mapped_column(Text, default="")
+    project_id: Mapped[int | None] = mapped_column(ForeignKey("projects.id"), nullable=True, index=True)
+    contractor_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    uploaded_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_msk)
+
+    folder: Mapped["Folder | None"] = relationship()
+    uploader: Mapped["User | None"] = relationship()
+
+
+class TaskDocument(Base):
+    """Связь задача ↔ документ."""
+
+    __tablename__ = "task_documents"
+
+    task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"), primary_key=True)
+    document_id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True
+    )
 
 
 class Notification(Base):

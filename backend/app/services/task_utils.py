@@ -60,6 +60,7 @@ def task_detail_dict(task: Task, user: User | None = None) -> dict:
         "completed_at": task.completed_at,
         "comments": sorted(task.comments, key=lambda c: c.created_at),
         "attachments": task.attachments,
+        "documents": task.documents,
         "days_left": days_left(task.deadline),
         "recurrence": task.recurrence,
         "recurrence_days": task.recurrence_days,

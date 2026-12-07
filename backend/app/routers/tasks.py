@@ -29,10 +29,12 @@ from ..models import (
     TAG_LABELS_RU,
     Attachment,
     Comment,
+    Document,
     NotificationType,
     Project,
     Recurrence,
     Task,
+    TaskDocument,
     TaskStatus,
     TaskTag,
     User,
@@ -48,6 +50,7 @@ from ..schemas import (
 )
 from ..services.notifier import notify_users
 from ..services.recurrence import first_next_run
+from ..services.storage_files import default_task_folder, save_upload
 from ..services.task_utils import can_comment, can_delete, can_edit, task_detail_dict
 from ..timeutil import now_msk, today_msk
 
@@ -478,7 +481,7 @@ def add_comment(
     return comment
 
 
-# ---------- Вложения ----------
+# ---------- Документы ----------
 @router.post("/{task_id}/attachments", response_model=TaskDetail, status_code=201)
 def upload_attachment(
     task_id: int,
@@ -486,31 +489,32 @@ def upload_attachment(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    """Загрузить файл в задачу. Файл попадает в Хранилище и прикрепляется к задаче."""
     task = db.get(Task, task_id)
     if not task:
         raise HTTPException(status_code=404, detail="Задача не найдена")
     if not can_edit(task, user):
         raise HTTPException(status_code=403, detail="Недостаточно прав для прикрепления файла")
 
-    content = file.file.read()
-    if len(content) > MAX_FILE_SIZE:
-        raise HTTPException(status_code=413, detail="Файл больше 20 МБ")
-
-    safe_name = f"{uuid.uuid4().hex}_{file.filename}"
-    dest = settings.data_path / "uploads" / safe_name
-    dest.write_bytes(content)
-
-    att = Attachment(
-        task_id=task_id,
-        filename=file.filename or safe_name,
-        path=str(dest),
-        size=len(content),
+    stored_name, original, size, mime = save_upload(file)
+    folder = default_task_folder(db)
+    doc = Document(
+        folder_id=folder.id,
+        filename=original,
+        stored_name=stored_name,
+        size=size,
+        mime=mime,
+        description=f"Задача №{task.id}",
+        project_id=task.project_id,
+        uploaded_by=user.id,
     )
-    db.add(att)
+    db.add(doc)
+    db.flush()
+    db.add(TaskDocument(task_id=task.id, document_id=doc.id))
     db.commit()
     db.refresh(task)
 
-    _notify_change(db, task, user, [f"добавлен документ: {att.filename}"])
+    _notify_change(db, task, user, [f"добавлен документ: {doc.filename}"])
     return task_detail_dict(task, user)
 
 

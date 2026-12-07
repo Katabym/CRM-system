@@ -24,6 +24,7 @@ const App = (function () {
     const projAddBtn = isBoss() ? `<button class="btn btn-sm btn-outline" id="addProjBtn" title="Создать проект" style="padding:2px 8px;margin-left:6px;">+</button>` : "";
     html += `<div class="nav-item nav-group-title" id="projectsHeader"><span>📁</span><span style="flex:1">Проекты</span>${projAddBtn}<span class="caret" id="projCaret">▶</span></div>`;
     html += `<div class="nav-sub collapsed" id="projectsSub"></div>`;
+    html += navItem("storage", "Хранилище", "🗄️");
     if (isBoss()) {
       html += `<div class="side-sep"></div>`;
       html += navItem("employees", "Сотрудники", "👥");
@@ -113,6 +114,7 @@ const App = (function () {
       if (view === "tasks") await Tasks.render(content, { scope: "mine" });
       else if (view === "completed") await Tasks.render(content, { scope: "completed" });
       else if (view === "calendar") await Calendar.render(content);
+      else if (view === "storage") await Storage.render(content);
       else if (view === "project") await Tasks.render(content, { scope: "project", projectId: state.projectId });
       else if (view === "employees") await Employees.render(content);
       else if (view === "exports") await Exports.render(content);
@@ -147,6 +149,28 @@ const App = (function () {
     document.getElementById("roleManage").addEventListener("click", Admin.manageRoles);
   }
 
+  // ---- Прямые ссылки: #/doc/12, #/folder/3, #/task/45 ----
+  async function handleHash() {
+    const m = (location.hash || "").match(/^#\/(doc|folder|task|contractor)\/(\d+)$/);
+    if (!m) return;
+    const kind = m[1];
+    const id = Number(m[2]);
+    try {
+      if (kind === "task") {
+        await navigate("tasks");
+        TaskModal.openTask(id);
+      } else if (kind === "doc") {
+        await navigate("storage");
+        Storage.openDocument(id);
+      } else if (kind === "folder") {
+        await navigate("storage");
+        Storage.selectFolder(id);
+      }
+    } catch (e) {
+      U.toast("Не удалось открыть ссылку", true);
+    }
+  }
+
   // ---- Инициализация ----
   async function init() {
     const user = currentUser();
@@ -160,6 +184,8 @@ const App = (function () {
     renderSidebar();
     await navigate("tasks");
     Notifications.init();
+    await handleHash();
+    window.addEventListener("hashchange", handleHash);
   }
 
   // ---- Выход ----
