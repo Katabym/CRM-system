@@ -23,8 +23,25 @@ sudo useradd -m -s /bin/bash crm
 
 ## 2. Копирование проекта
 
-Скопируйте папку проекта на сервер, например через `scp` / `git clone`,
-разместите в `/opt/crm` (должны присутствовать папки `backend/`, `frontend/`):
+Два варианта: `git clone` из репозитория (рекомендуется) или копирование папок по scp.
+
+### 2.1. Через git (репозиторий)
+
+```bash
+sudo apt install -y git
+sudo mkdir -p /opt/crm && sudo chown crm:crm /opt/crm
+sudo -u crm git clone https://github.com/Katabym/CRM-system.git /opt/crm
+sudo -u crm mkdir -p /opt/crm/data/storage /opt/crm/data/uploads /opt/crm/data/exports
+```
+
+Дальше обновление кода — это `git pull` (см. раздел «Обновление кода»).
+`.env` и `data/` в git не входят — их нужно создать/перенести отдельно.
+
+> Если репозиторий приватен, добавьте на сервере deploy key
+> (Settings → Deploy keys, только чтение) и используйте
+> `git@github.com:Katabym/CRM-system.git`.
+
+### 2.2. Копированием файлов (scp)
 
 ```bash
 # пример: с вашего компьютера (PowerShell)
@@ -37,7 +54,7 @@ sudo mkdir -p /opt/crm
 sudo mv /tmp/crm-backend  /opt/crm/backend
 sudo mv /tmp/crm-frontend /opt/crm/frontend
 sudo mv /tmp/crm-deploy   /opt/crm/deploy
-sudo mkdir -p /opt/crm/data
+sudo mkdir -p /opt/crm/data/storage
 sudo chown -R crm:crm /opt/crm
 ```
 
@@ -67,9 +84,39 @@ HOST=127.0.0.1
 PORT=8000
 DATA_DIR=/opt/crm/data                          # абсолютный путь к данным
 SEED_DEMO=0                                     # демо-данные на проде не нужны
+MAX_UPLOAD_MB=20                                # лимит файла в Хранилище
 
 TELEGRAM_BOT_TOKEN=<ваш токен>
 TELEGRAM_WEBAPP_URL=https://crm.example.ru     # ВАЖНО: https, иначе кнопка miniapp не появится
+TELEGRAM_PROXY=                                 # socks5://127.0.0.1:10808, если сервер в РФ
+```
+
+Необязательные блоки (можно оставить пустыми):
+
+```
+# Почта: пока MAIL_MODE=log, письма только пишутся в журнал «Письма» со статусом «В логе»
+MAIL_MODE=log
+SMTP_HOST=
+SMTP_PORT=587
+SMTP_USER=
+SMTP_PASSWORD=
+SMTP_FROM=CRM <noreply@example.ru>
+SMTP_TLS=1
+
+# SMS — заготовка (по умолчанию пишет в лог)
+SMS_PROVIDER=log
+SMS_API_KEY=
+SMS_SENDER=
+SMS_NOTIFY_EMPLOYEES=0
+
+# ИИ: без этих трёх переменных ИИ выключен и пишет «ИИ не настроен»
+LLM_BASE_URL=
+LLM_API_KEY=
+LLM_MODEL=
+LLM_TIMEOUT=60
+LLM_PROXY=
+LLM_MAX_DOC_CHARS=60000
+AGENT_RATE_LIMIT=20
 ```
 
 Сгенерировать `SECRET_KEY`:
@@ -82,6 +129,10 @@ python3 -c "import secrets; print(secrets.token_urlsafe(48))"
 sudo chown crm:crm /opt/crm/backend/.env
 sudo chmod 600 /opt/crm/backend/.env
 ```
+
+> Включить реальную отправку почты: заполнить `SMTP_*` и поставить `MAIL_MODE=smtp`,
+> затем `sudo systemctl restart crm-api`. Проверить можно, отправив рассылку из задачи
+> и посмотрев журнал «Письма» (статус должен стать «Отправлено»).
 
 ## 5. Первый запуск и создание администратора
 
@@ -173,27 +224,83 @@ sudo certbot --nginx -d crm.example.ru
 
 ## Обновление кода после изменений
 
+**Перед обновлением — бэкап** (подробнее в разделе «Резервное копирование»):
 ```bash
-# перезаписать файлы в /opt/crm/backend и /opt/crm/frontend
+sudo systemctl stop crm-api crm-bot
+sudo sqlite3 /opt/crm/data/crm.db ".backup '/root/crm-before-update-$(date +%F).db'"
+sudo systemctl start crm-api crm-bot
+```
+
+Дальше:
+
+```bash
+cd /opt/crm
+sudo -u crm git pull                 # или заново скопировать файлы по scp
+
+# если менялись зависимости
+sudo -u crm /opt/crm/.venv/bin/pip install -r /opt/crm/backend/requirements.txt
+
 sudo systemctl restart crm-api crm-bot
 ```
-(При изменении зависимостей: `sudo -u crm /opt/crm/.venv/bin/pip install -r /opt/crm/backend/requirements.txt`.)
+
+Что происходит при старте:
+- **схема БД обновляется автоматически** (`backend/app/migrations.py`), повторный
+  запуск ничего не дублирует;
+- перед миграциями создаётся копия `crm.db.bak-ГГГГММДД-ЧЧММСС` в каталоге данных;
+- в логе видно `Схема БД обновлена до версии N`:
+  ```bash
+  sudo journalctl -u crm-api -n 50 --no-pager
+  ```
+
+Если менялись файлы в `deploy/*.service` или `deploy/nginx.conf.example`:
+```bash
+sudo cp /opt/crm/deploy/crm-api.service /opt/crm/deploy/crm-bot.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl restart crm-api crm-bot
+# для nginx: сравнить с /etc/nginx/sites-available/crm.conf и перезагрузить
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+Откат:
+```bash
+sudo systemctl stop crm-api crm-bot
+sudo cp /root/crm-before-update-ДАТА.db /opt/crm/data/crm.db
+cd /opt/crm && sudo -u crm git checkout <предыдущий-коммит>
+sudo systemctl start crm-api crm-bot
+```
 
 ## Резервное копирование
 
-Вся БД и файлы — в `/opt/crm/data`:
+Вся БД и файлы — в `/opt/crm/data` (`crm.db`, `crm.db-wal`, `crm.db-shm`,
+`storage/`, `uploads/`, `exports/`).
+
+SQLite работает в режиме **WAL**, поэтому копировать один `crm.db` недостаточно —
+незакоммиченные данные лежат в `crm.db-wal`. Правильно так:
+
 ```bash
-sudo cp -r /opt/crm/data /backup/crm-data-$(date +%F)
+sudo systemctl stop crm-api crm-bot
+sudo mkdir -p /backup/crm-$(date +%F)
+sudo cp -a /opt/crm/data/. /backup/crm-$(date +%F)/
+sudo systemctl start crm-api crm-bot
 ```
-(Для целостности SQLite лучше останавливать `crm-api` на время копирования либо
-использовать `sqlite3 /opt/crm/data/crm.db ".backup ..."`.)
+
+Либо без остановки — через встроенный бэкап SQLite (безопасно для WAL):
+```bash
+sudo sqlite3 /opt/crm/data/crm.db ".backup '/backup/crm-$(date +%F).db'"
+sudo rsync -a /opt/crm/data/storage/ /backup/storage-$(date +%F)/
+```
+
+Хранилище документов (`data/storage/`) растёт и в git не входит — его нужно
+копировать отдельно, иначе документы потеряются.
 
 ## Где что лежит
 
 | Что | Путь |
 |---|---|
 | Код | `/opt/crm/backend`, `/opt/crm/frontend` |
-| БД и файлы | `/opt/crm/data` (`crm.db`, `uploads/`, `exports/`) |
+| БД и файлы | `/opt/crm/data` (`crm.db`, `crm.db-wal`, `crm.db-shm`) |
+| Документы Хранилища | `/opt/crm/data/storage/ГГГГ/ММ/` |
+| Старые вложения (до миграции) | `/opt/crm/data/uploads/` |
+| Выгрузки xlsx | `/opt/crm/data/exports/` |
 | Настройки | `/opt/crm/backend/.env` |
 | Сервисы | `/etc/systemd/system/crm-{api,bot}.service` |
 | nginx | `/etc/nginx/sites-available/crm.conf` |
