@@ -5,7 +5,15 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-from .models import NotificationType, Recurrence, Role, TaskStatus, TaskTag, UserStatus
+from .models import (
+    ContractorStatus,
+    NotificationType,
+    Recurrence,
+    Role,
+    TaskStatus,
+    TaskTag,
+    UserStatus,
+)
 
 
 # ---------- Auth / Users ----------
@@ -158,6 +166,60 @@ class DocumentUpdate(BaseModel):
     contractor_id: int | None = None
 
 
+# ---------- Контрагенты ----------
+class ContractorOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    name: str
+    identifiers: str = ""
+    contacts: str = ""
+    address: str = ""
+    phone: str = ""
+    email: str = ""
+    comments: str = ""
+    obligations: str = ""
+    status: ContractorStatus = ContractorStatus.active
+    telegram_chat_id: str | None = None
+    folder_id: int | None = None
+    directions: list[str] = []
+    documents_count: int = 0
+    tasks_count: int = 0
+    created_at: datetime
+
+
+class ContractorShort(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    name: str
+    status: ContractorStatus = ContractorStatus.active
+
+
+class ContractorCreate(BaseModel):
+    name: str = Field(min_length=1)
+    identifiers: str = ""
+    contacts: str = ""
+    address: str = ""
+    phone: str = ""
+    email: str = ""
+    comments: str = ""
+    obligations: str = ""
+    status: ContractorStatus = ContractorStatus.active
+    directions: list[str] = []
+
+
+class ContractorUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1)
+    identifiers: str | None = None
+    contacts: str | None = None
+    address: str | None = None
+    phone: str | None = None
+    email: str | None = None
+    comments: str | None = None
+    obligations: str | None = None
+    status: ContractorStatus | None = None
+    directions: list[str] | None = None
+
+
 class TaskListItem(BaseModel):
     """Строка в таблице задач."""
     model_config = ConfigDict(from_attributes=True)
@@ -187,6 +249,7 @@ class TaskDetail(TaskListItem):
     comments: list[CommentOut] = []
     attachments: list[AttachmentOut] = []
     documents: list[DocumentOut] = []
+    contractors: list[ContractorShort] = []
     days_left: int | None = None  # оставшийся срок до дедлайна (может быть < 0)
     # права текущего пользователя (считает сервер)
     can_edit: bool = False
@@ -203,6 +266,7 @@ class TaskCreate(BaseModel):
     deadline: date | None = None
     initiator_comment: str = ""
     assignee_ids: list[int] = []
+    contractor_ids: list[int] = []
     recurrence: Recurrence = Recurrence.none
     recurrence_days: int | None = Field(default=None, ge=1, le=3650)
 
@@ -216,6 +280,7 @@ class TaskUpdate(BaseModel):
     deadline: date | None = None
     initiator_comment: str | None = None
     assignee_ids: list[int] | None = None
+    contractor_ids: list[int] | None = None
     recurrence: Recurrence | None = None
     recurrence_days: int | None = Field(default=None, ge=1, le=3650)
     recurrence_active: bool | None = None

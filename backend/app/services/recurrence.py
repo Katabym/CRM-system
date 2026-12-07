@@ -90,13 +90,14 @@ def _copy_task(db: Session, source: Task, run_date: date) -> Task:
         next_run_date=add_period(run_date, source.recurrence, source.recurrence_days),
     )
     copy.assignees = list(source.assignees)
+    copy.contractors = list(source.contractors)
+    copy.documents = list(source.documents)
     db.add(copy)
     db.flush()
 
     # дальше серию ведёт копия, исходная задача остаётся в истории
     source.recurrence_active = False
 
-    # TODO (блок 7, 9): копировать контрагентов, документы и параметры рассылки
     return copy
 
 

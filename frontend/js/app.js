@@ -25,6 +25,7 @@ const App = (function () {
     html += `<div class="nav-item nav-group-title" id="projectsHeader"><span>📁</span><span style="flex:1">Проекты</span>${projAddBtn}<span class="caret" id="projCaret">▶</span></div>`;
     html += `<div class="nav-sub collapsed" id="projectsSub"></div>`;
     html += navItem("storage", "Хранилище", "🗄️");
+    html += navItem("contractors", "Контрагенты", "🤝");
     if (isBoss()) {
       html += `<div class="side-sep"></div>`;
       html += navItem("employees", "Сотрудники", "👥");
@@ -115,6 +116,7 @@ const App = (function () {
       else if (view === "completed") await Tasks.render(content, { scope: "completed" });
       else if (view === "calendar") await Calendar.render(content);
       else if (view === "storage") await Storage.render(content);
+      else if (view === "contractors") await Contractors.render(content);
       else if (view === "project") await Tasks.render(content, { scope: "project", projectId: state.projectId });
       else if (view === "employees") await Employees.render(content);
       else if (view === "exports") await Exports.render(content);
@@ -165,6 +167,9 @@ const App = (function () {
       } else if (kind === "folder") {
         await navigate("storage");
         Storage.selectFolder(id);
+      } else if (kind === "contractor") {
+        await navigate("contractors");
+        Contractors.openCard(id);
       }
     } catch (e) {
       U.toast("Не удалось открыть ссылку", true);

@@ -184,6 +184,9 @@ class Task(Base):
     documents: Mapped[list["Document"]] = relationship(
         secondary="task_documents", lazy="selectin", order_by="Document.id"
     )
+    contractors: Mapped[list["Contractor"]] = relationship(
+        secondary="task_contractors", lazy="selectin", order_by="Contractor.name"
+    )
 
 
 class Comment(Base):
@@ -257,6 +260,66 @@ class TaskDocument(Base):
     task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"), primary_key=True)
     document_id: Mapped[int] = mapped_column(
         ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True
+    )
+
+
+# ---------------------------------------------------------------------------
+# Контрагенты
+# ---------------------------------------------------------------------------
+
+class ContractorStatus(str, enum.Enum):
+    active = "active"    # Активен
+    waiting = "waiting"  # Ожидает
+
+
+class Contractor(Base):
+    __tablename__ = "contractors"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(300))
+    identifiers: Mapped[str] = mapped_column(Text, default="")  # ИНН/ОГРН/ОГРНИП/паспорт
+    contacts: Mapped[str] = mapped_column(Text, default="")     # контактные лица
+    address: Mapped[str] = mapped_column(Text, default="")
+    phone: Mapped[str] = mapped_column(String(100), default="")
+    email: Mapped[str] = mapped_column(String(200), default="")
+    comments: Mapped[str] = mapped_column(Text, default="")
+    obligations: Mapped[str] = mapped_column(Text, default="")  # информация об обязательствах
+    status: Mapped[ContractorStatus] = mapped_column(
+        Enum(ContractorStatus), default=ContractorStatus.active
+    )
+    telegram_chat_id: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    telegram_link_code: Mapped[str | None] = mapped_column(String(20), nullable=True, index=True)
+    folder_id: Mapped[int | None] = mapped_column(ForeignKey("folders.id"), nullable=True)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_msk)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now_msk, onupdate=now_msk)
+
+    directions: Mapped[list["ContractorDirection"]] = relationship(
+        back_populates="contractor", cascade="all, delete-orphan", lazy="selectin"
+    )
+
+
+class ContractorDirection(Base):
+    """Направление деятельности контрагента (может быть несколько)."""
+
+    __tablename__ = "contractor_directions"
+
+    contractor_id: Mapped[int] = mapped_column(
+        ForeignKey("contractors.id", ondelete="CASCADE"), primary_key=True
+    )
+    direction: Mapped[str] = mapped_column(String(50), primary_key=True)
+
+    contractor: Mapped["Contractor"] = relationship(back_populates="directions")
+
+
+class TaskContractor(Base):
+    """Связь задача ↔ контрагент."""
+
+    __tablename__ = "task_contractors"
+
+    task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"), primary_key=True)
+    contractor_id: Mapped[int] = mapped_column(
+        ForeignKey("contractors.id", ondelete="CASCADE"), primary_key=True
     )
 
 

@@ -435,6 +435,28 @@ table.data tbody tr:last-child td { border-bottom: none; }
   .storage-layout { flex-direction: column; }
   .st-tree { width: 100%; flex: none; max-height: 220px; }
 }
+
+/* ---------- Контрагенты ---------- */
+.c-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.c-card {
+  background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 12px 14px; box-shadow: var(--shadow); cursor: pointer; transition: border-color .15s;
+}
+.c-card:hover { border-color: var(--green); }
+.c-card-head { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+.c-name { font-weight: 700; color: var(--green-dark); flex: 1; font-size: 14px; }
+.c-status { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.c-status.active { background: var(--green-light); color: var(--green-dark); }
+.c-status.waiting { background: #fbeed3; color: #8a6516; }
+.c-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.c-chip { font-size: 11px; background: var(--bg-side); border-radius: 999px; padding: 2px 8px; color: var(--text); }
+.c-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--text); }
+.c-dirs { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.c-dir { display: flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 500; cursor: pointer; }
+.c-dir input { width: 15px; height: 15px; accent-color: var(--green); }
+.c-links { font-size: 12px; }
+.chip-link { cursor: pointer; }
+.chip-link:hover { background: var(--green); color: #fff; }
 .emp-task-row .left { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .mark-done { color: var(--green); font-weight: 700; }
 .mark-progress { color: var(--blue); font-weight: 700; }

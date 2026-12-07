@@ -29,6 +29,7 @@ from ..models import (
     TAG_LABELS_RU,
     Attachment,
     Comment,
+    Contractor,
     Document,
     NotificationType,
     Project,
@@ -67,6 +68,12 @@ def _resolve_assignees(db: Session, ids: list[int]) -> list[User]:
         return []
     users = db.scalars(select(User).where(User.id.in_(ids))).all()
     return list(users)
+
+
+def _resolve_contractors(db: Session, ids: list[int]) -> list[Contractor]:
+    if not ids:
+        return []
+    return list(db.scalars(select(Contractor).where(Contractor.id.in_(ids))).all())
 
 
 # ---------------------------------------------------------------------------
@@ -295,6 +302,7 @@ def create_task(
         recurrence_days=data.recurrence_days,
     )
     task.assignees = _resolve_assignees(db, data.assignee_ids)
+    task.contractors = _resolve_contractors(db, data.contractor_ids)
     db.add(task)
     db.flush()
 
@@ -331,6 +339,7 @@ def update_task(
 
     fields = data.model_dump(exclude_unset=True)
     assignee_ids = fields.pop("assignee_ids", None)
+    contractor_ids = fields.pop("contractor_ids", None)
     rec_active = fields.pop("recurrence_active", None)
 
     # ---- запоминаем прежние значения для уведомления ----
@@ -351,6 +360,10 @@ def update_task(
 
     if assignee_ids is not None:
         task.assignees = _resolve_assignees(db, assignee_ids)
+
+    old_contractor_ids = {c.id for c in task.contractors}
+    if contractor_ids is not None:
+        task.contractors = _resolve_contractors(db, contractor_ids)
 
     # ---- завершение ----
     if task.status == TaskStatus.done and old["status"] != TaskStatus.done:
@@ -413,6 +426,19 @@ def update_task(
             changes.append("добавлены исполнители: " + ", ".join(added))
         if removed_names:
             changes.append("убраны исполнители: " + ", ".join(removed_names))
+    if contractor_ids is not None:
+        new_cids = {c.id for c in task.contractors}
+        added_c = [c.name for c in task.contractors if c.id not in old_contractor_ids]
+        removed_c = [
+            k.name
+            for k in db.scalars(
+                select(Contractor).where(Contractor.id.in_(old_contractor_ids - new_cids))
+            ).all()
+        ] if old_contractor_ids - new_cids else []
+        if added_c:
+            changes.append("добавлены контрагенты: " + ", ".join(added_c))
+        if removed_c:
+            changes.append("убраны контрагенты: " + ", ".join(removed_c))
     if any(k in fields for k in ("recurrence", "recurrence_days")) or rec_active is not None:
         if task.recurrence == Recurrence.none:
             changes.append("повторение отключено")

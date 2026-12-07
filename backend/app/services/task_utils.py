@@ -61,6 +61,7 @@ def task_detail_dict(task: Task, user: User | None = None) -> dict:
         "comments": sorted(task.comments, key=lambda c: c.created_at),
         "attachments": task.attachments,
         "documents": task.documents,
+        "contractors": task.contractors,
         "days_left": days_left(task.deadline),
         "recurrence": task.recurrence,
         "recurrence_days": task.recurrence_days,

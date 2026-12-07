@@ -32,6 +32,7 @@ from .database import init_db
 from .routers import (
     auth,
     calendar,
+    contractors,
     exports,
     imports,
     notifications,
@@ -97,6 +98,7 @@ app.include_router(imports.router)
 app.include_router(stats.router)
 app.include_router(calendar.router)
 app.include_router(storage.router)
+app.include_router(contractors.router)
 
 
 @app.get("/api/health")

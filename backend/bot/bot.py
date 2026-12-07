@@ -127,6 +127,25 @@ async def cmd_start(message: Message, state: FSMContext):
     parts = (message.text or "").split(maxsplit=1)
     code = parts[1].strip() if len(parts) > 1 else None
 
+    if code and code.startswith("c_"):
+        # привязка чата контрагента к карточке (код вида c_XXXX)
+        status, data = await api(
+            "POST",
+            "/api/contractors/bot-link",
+            json_body={"code": code[2:], "chat_id": str(message.chat.id)},
+        )
+        if status == 200 and isinstance(data, dict):
+            await message.answer(
+                f"Готово! Этот чат привязан к карточке контрагента «{data.get('name', '')}».\n"
+                "Теперь ему можно отправлять сообщения из CRM."
+            )
+        else:
+            await message.answer(
+                "Код привязки неверный или устарел.\n"
+                "Сгенерируйте новый в карточке контрагента: «Подключить Telegram»."
+            )
+        return
+
     if code:
         status, data = await api("POST", "/api/auth/bot-link", json_body={"code": code, "chat_id": str(message.chat.id)})
         if status == 200 and isinstance(data, dict):

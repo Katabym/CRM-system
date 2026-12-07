@@ -27,6 +27,13 @@ const TaskModal = (function () {
       ? task.assignees.map((a) => `<span class="chip">${U.esc(a.full_name)}</span>`).join(" ")
       : '<span class="muted">не назначены</span>';
 
+    const contractors = task.contractors || [];
+    const contractorsHtml = contractors.length
+      ? contractors
+          .map((c) => `<span class="chip chip-link" data-contractor="${c.id}">${U.esc(c.name)}</span>`)
+          .join(" ")
+      : '<span class="muted">не указаны</span>';
+
     const deadlineCls = task.days_left !== null && task.days_left < 0 ? "deadline-over" : "";
     const docs = task.documents || [];
     const filesHtml = docs.length
@@ -103,6 +110,13 @@ const TaskModal = (function () {
         </div>
         <div class="tag-preview-list" id="eChips"></div>
       </div>
+      <div class="field"><label>Контрагенты</label>
+        <div class="autocomplete">
+          <input id="eContractorInput" placeholder="Начните вводить название..." autocomplete="off" />
+          <div class="ac-list" id="eContractorAc"></div>
+        </div>
+        <div class="tag-preview-list" id="eContractorChips"></div>
+      </div>
       <div class="edit-actions">
         ${recActive ? `<button class="btn btn-outline btn-sm" id="stopRecBtn">Остановить повторение</button>` : ""}
         <div class="spacer"></div>
@@ -124,6 +138,7 @@ const TaskModal = (function () {
       <div class="detail-row"><div class="k">Статус</div><div class="v" id="curStatus">${U.statusHtml(task.status)} &nbsp; ${U.tagHtml(task.tag)}</div></div>
       <div class="detail-row"><div class="k">Поставил задачу</div><div class="v">${U.esc(task.creator.full_name)}, ${U.fmtDate(task.created_at)}</div></div>
       <div class="detail-row"><div class="k">Ответственные</div><div class="v" id="curAssignees">${assigneesHtml}</div></div>
+      <div class="detail-row"><div class="k">Контрагенты</div><div class="v" id="curContractors">${contractorsHtml}</div></div>
       <div class="detail-row"><div class="k">Дата постановки</div><div class="v">${U.fmtDate(task.created_at)}</div></div>
       <div class="detail-row"><div class="k">Дедлайн</div><div class="v ${deadlineCls}">${U.fmtDate(task.deadline)} — ${U.daysLeftText(task.days_left)}</div></div>
       ${recurrenceRow}
@@ -172,6 +187,11 @@ const TaskModal = (function () {
       handle.close();
       openTask(taskId, { second: keep, onDeleted: opts.onDeleted });
     }
+
+    // ---- контрагенты в карточке ----
+    handle.modal.querySelectorAll("[data-contractor]").forEach((el) => {
+      el.addEventListener("click", () => Contractors.openCard(Number(el.getAttribute("data-contractor"))));
+    });
 
     // ---- документы: открыть карточку / открепить ----
     handle.modal.querySelectorAll("[data-doc]").forEach((a) => {
@@ -250,6 +270,52 @@ const TaskModal = (function () {
         if (!e.target.closest(".autocomplete")) acList.classList.remove("open");
       });
 
+      // ---- контрагенты в форме редактирования ----
+      const selContractors = contractors.map((c) => ({ id: c.id, name: c.name }));
+      const cChips = handle.modal.querySelector("#eContractorChips");
+      const cInput = handle.modal.querySelector("#eContractorInput");
+      const cAc = handle.modal.querySelector("#eContractorAc");
+
+      function renderChips2() {
+        cChips.innerHTML = selContractors
+          .map((c) => `<span class="chip">${U.esc(c.name)}<span class="x" data-rmc="${c.id}">×</span></span>`)
+          .join("");
+        cChips.querySelectorAll("[data-rmc]").forEach((x) =>
+          x.addEventListener("click", () => {
+            const cid = Number(x.getAttribute("data-rmc"));
+            const i = selContractors.findIndex((c) => c.id === cid);
+            if (i >= 0) selContractors.splice(i, 1);
+            renderChips2();
+          })
+        );
+      }
+      renderChips2();
+
+      async function showCAc() {
+        const q = cInput.value.trim();
+        const list = (await API.get("/api/contractors?q=" + encodeURIComponent(q))).filter(
+          (c) => !selContractors.some((s) => s.id === c.id)
+        );
+        if (!list.length) { cAc.classList.remove("open"); return; }
+        cAc.innerHTML = list
+          .slice(0, 12)
+          .map((c) => `<div class="ac-item" data-cid="${c.id}">${U.esc(c.name)}</div>`)
+          .join("");
+        cAc.classList.add("open");
+        cAc.querySelectorAll("[data-cid]").forEach((el) =>
+          el.addEventListener("click", () => {
+            const c = list.find((x) => x.id === Number(el.getAttribute("data-cid")));
+            if (c) selContractors.push({ id: c.id, name: c.name });
+            renderChips2();
+            cInput.value = "";
+            cAc.classList.remove("open");
+          })
+        );
+      }
+      let cTmr2;
+      cInput.addEventListener("input", () => { clearTimeout(cTmr2); cTmr2 = setTimeout(showCAc, 250); });
+      cInput.addEventListener("focus", showCAc);
+
       handle.modal.querySelector("#saveEditBtn").addEventListener("click", async () => {
         try {
           const rec = recSel.value;
@@ -261,6 +327,7 @@ const TaskModal = (function () {
             tag: handle.modal.querySelector("#eTag").value,
             deadline: handle.modal.querySelector("#eDeadline").value || null,
             assignee_ids: selected.map((u) => u.id),
+            contractor_ids: selContractors.map((c) => c.id),
             recurrence: rec,
             recurrence_days: rec === "interval" ? Number(handle.modal.querySelector("#eRecDays").value) || null : null,
           };

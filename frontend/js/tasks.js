@@ -243,6 +243,13 @@ const TaskForm = (function () {
         </div>
         <div class="tag-preview-list" id="tfChips"></div>
       </div>
+      <div class="field"><label>Контрагенты (необязательно, можно несколько)</label>
+        <div class="autocomplete">
+          <input id="tfContractorInput" placeholder="Начните вводить название..." autocomplete="off" />
+          <div class="ac-list" id="tfContractorAc"></div>
+        </div>
+        <div class="tag-preview-list" id="tfContractorChips"></div>
+      </div>
       <div class="grid-2">
         <div class="field"><label>Дедлайн</label><input type="date" id="tfDeadline" value="${opts.deadline || ""}" /></div>
         <div class="field"><label>Повторение</label>
@@ -329,6 +336,52 @@ const TaskForm = (function () {
       if (!e.target.closest(".autocomplete")) acList.classList.remove("open");
     });
 
+    // ---- контрагенты ----
+    const selectedContractors = [];
+    const cChipsEl = handle.modal.querySelector("#tfContractorChips");
+    const cInput = handle.modal.querySelector("#tfContractorInput");
+    const cAc = handle.modal.querySelector("#tfContractorAc");
+
+    function renderContractorChips() {
+      cChipsEl.innerHTML = selectedContractors
+        .map((c) => `<span class="chip">${U.esc(c.name)}<span class="x" data-rmc="${c.id}">×</span></span>`)
+        .join("");
+      cChipsEl.querySelectorAll("[data-rmc]").forEach((x) =>
+        x.addEventListener("click", () => {
+          const id = Number(x.getAttribute("data-rmc"));
+          const i = selectedContractors.findIndex((c) => c.id === id);
+          if (i >= 0) selectedContractors.splice(i, 1);
+          renderContractorChips();
+        })
+      );
+    }
+
+    async function showContractorAc() {
+      const q = cInput.value.trim();
+      const list = (await API.get("/api/contractors?q=" + encodeURIComponent(q))).filter(
+        (c) => !selectedContractors.some((s) => s.id === c.id)
+      );
+      if (!list.length) { cAc.classList.remove("open"); return; }
+      cAc.innerHTML = list
+        .slice(0, 12)
+        .map((c) => `<div class="ac-item" data-cid="${c.id}">${U.esc(c.name)}${c.directions.length ? ` <span class="muted">· ${U.esc(c.directions.join(", "))}</span>` : ""}</div>`)
+        .join("");
+      cAc.classList.add("open");
+      cAc.querySelectorAll("[data-cid]").forEach((el) =>
+        el.addEventListener("click", () => {
+          const c = list.find((x) => x.id === Number(el.getAttribute("data-cid")));
+          if (c) selectedContractors.push(c);
+          renderContractorChips();
+          cInput.value = "";
+          cAc.classList.remove("open");
+          cInput.focus();
+        })
+      );
+    }
+    let cTmr;
+    cInput.addEventListener("input", () => { clearTimeout(cTmr); cTmr = setTimeout(showContractorAc, 250); });
+    cInput.addEventListener("focus", showContractorAc);
+
     handle.modal.querySelector("#tfSave").addEventListener("click", async () => {
       const title = handle.modal.querySelector("#tfTitle").value.trim();
       if (!title) { U.toast("Введите название задачи", true); return; }
@@ -342,6 +395,7 @@ const TaskForm = (function () {
         deadline: handle.modal.querySelector("#tfDeadline").value || null,
         initiator_comment: handle.modal.querySelector("#tfComment").value.trim(),
         assignee_ids: selected.map((u) => u.id),
+        contractor_ids: selectedContractors.map((c) => c.id),
         recurrence,
         recurrence_days: recurrence === "interval" ? Number(handle.modal.querySelector("#tfRecDays").value) || null : null,
       };
