@@ -29,7 +29,17 @@ class UTF8JSONResponse(JSONResponse):
 
 from .config import BASE_DIR, settings
 from .database import init_db
-from .routers import auth, exports, imports, notifications, projects, stats, tasks, users
+from .routers import (
+    auth,
+    calendar,
+    exports,
+    imports,
+    notifications,
+    projects,
+    stats,
+    tasks,
+    users,
+)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("crm")
@@ -84,6 +94,7 @@ app.include_router(notifications.router)
 app.include_router(exports.router)
 app.include_router(imports.router)
 app.include_router(stats.router)
+app.include_router(calendar.router)
 
 
 @app.get("/api/health")

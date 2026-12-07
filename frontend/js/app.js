@@ -19,6 +19,7 @@ const App = (function () {
     let html = "";
     html += navItem("tasks", "Задачи", "🗂️");
     html += navItem("completed", "Завершённые", "✅");
+    html += navItem("calendar", "Календарь", "📅");
     // Проекты (раскрывающаяся группа)
     const projAddBtn = isBoss() ? `<button class="btn btn-sm btn-outline" id="addProjBtn" title="Создать проект" style="padding:2px 8px;margin-left:6px;">+</button>` : "";
     html += `<div class="nav-item nav-group-title" id="projectsHeader"><span>📁</span><span style="flex:1">Проекты</span>${projAddBtn}<span class="caret" id="projCaret">▶</span></div>`;
@@ -111,6 +112,7 @@ const App = (function () {
     try {
       if (view === "tasks") await Tasks.render(content, { scope: "mine" });
       else if (view === "completed") await Tasks.render(content, { scope: "completed" });
+      else if (view === "calendar") await Calendar.render(content);
       else if (view === "project") await Tasks.render(content, { scope: "project", projectId: state.projectId });
       else if (view === "employees") await Employees.render(content);
       else if (view === "exports") await Exports.render(content);
@@ -166,7 +168,7 @@ const App = (function () {
     if (logout) logout.addEventListener("click", () => { API.clearToken(); location.href = "/login"; });
     init();
     document.addEventListener("tasks-changed", () => {
-      if (["tasks", "completed", "project"].includes(state.view)) navigate(state.view);
+      if (["tasks", "completed", "project", "calendar"].includes(state.view)) navigate(state.view);
     });
   });
 
