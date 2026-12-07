@@ -77,6 +77,7 @@ const Tasks = (function () {
         <div class="spacer"></div>
         <button class="btn" id="createTaskBtn">+ Создать задачу</button>
       </div>
+      ${ctx.scope === "project" ? `<div id="projectObject"></div>` : ""}
       <div class="filters">
         <div class="field"><label>Название</label><input id="fTitle" placeholder="поиск по названию" value="${U.esc(saved.title || "")}"></div>
         <div class="field"><label>Ответственный</label><div id="fAssignee"></div></div>
@@ -95,6 +96,7 @@ const Tasks = (function () {
     `;
 
     const ms = {};
+    if (ctx.scope === "project") ObjectCard.mount(document.getElementById("projectObject"), ctx.projectId);
     ms.assignee = MultiSelect.create(document.getElementById("fAssignee"), {
       options: userOptions,
       selected: saved.assigneeIds || [],

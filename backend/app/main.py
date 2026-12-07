@@ -36,6 +36,7 @@ from .routers import (
     exports,
     imports,
     notifications,
+    objects,
     projects,
     stats,
     storage,
@@ -99,6 +100,7 @@ app.include_router(stats.router)
 app.include_router(calendar.router)
 app.include_router(storage.router)
 app.include_router(contractors.router)
+app.include_router(objects.router)
 
 
 @app.get("/api/health")

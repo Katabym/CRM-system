@@ -9,6 +9,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     Enum,
+    Float,
     ForeignKey,
     Integer,
     String,
@@ -321,6 +322,53 @@ class TaskContractor(Base):
     contractor_id: Mapped[int] = mapped_column(
         ForeignKey("contractors.id", ondelete="CASCADE"), primary_key=True
     )
+
+
+# ---------------------------------------------------------------------------
+# Карточка объекта (один к одному с проектом)
+# ---------------------------------------------------------------------------
+
+class ProjectObject(Base):
+    __tablename__ = "project_objects"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), unique=True, index=True
+    )
+
+    # --- общая информация ---
+    address: Mapped[str] = mapped_column(Text, default="")
+    kind: Mapped[str] = mapped_column(String(100), default="")          # Жилое / Нежилое / Иное
+    area: Mapped[float | None] = mapped_column(Float, nullable=True)     # м²
+    purchase_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    purchase_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    market_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    cadastral_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    cadastral_number: Mapped[str] = mapped_column(String(100), default="")
+    condition: Mapped[str] = mapped_column(String(100), default="")      # Стройвариант / С отделкой / Меблирован
+    status_list: Mapped[str] = mapped_column(Text, default="")           # несколько через ";"
+    management: Mapped[str] = mapped_column(String(100), default="")     # Лично / Через посредника
+    owner: Mapped[str] = mapped_column(Text, default="")
+
+    # --- аренда ---
+    tenant_contractor_id: Mapped[int | None] = mapped_column(
+        ForeignKey("contractors.id"), nullable=True
+    )
+    contract_details: Mapped[str] = mapped_column(Text, default="")       # № и дата
+    contract_folder_id: Mapped[int | None] = mapped_column(ForeignKey("folders.id"), nullable=True)
+    contract_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    handover_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    contract_end_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    op_size: Mapped[str] = mapped_column(Text, default="")
+    ap_size: Mapped[str] = mapped_column(Text, default="")
+    ap_payment_term: Mapped[str] = mapped_column(Text, default="")
+    ap_indexation: Mapped[str] = mapped_column(Text, default="")
+    maintenance: Mapped[str] = mapped_column(Text, default="")            # ТО
+    utilities: Mapped[str] = mapped_column(Text, default="")              # коммунальные услуги
+    insurance: Mapped[str] = mapped_column(Text, default="")
+    inspection_conditions: Mapped[str] = mapped_column(Text, default="")
+
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now_msk, onupdate=now_msk)
 
 
 class Notification(Base):

@@ -220,6 +220,69 @@ class ContractorUpdate(BaseModel):
     directions: list[str] | None = None
 
 
+# ---------- Карточка объекта ----------
+class ProjectObjectOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int | None = None
+    project_id: int
+    address: str = ""
+    kind: str = ""
+    area: float | None = None
+    purchase_date: date | None = None
+    purchase_price: float | None = None
+    market_price: float | None = None
+    cadastral_price: float | None = None
+    cadastral_number: str = ""
+    condition: str = ""
+    statuses: list[str] = []
+    management: str = ""
+    owner: str = ""
+    tenant_contractor_id: int | None = None
+    tenant: ContractorShort | None = None
+    contract_details: str = ""
+    contract_folder_id: int | None = None
+    contract_date: date | None = None
+    handover_date: date | None = None
+    contract_end_date: date | None = None
+    op_size: str = ""
+    ap_size: str = ""
+    ap_payment_term: str = ""
+    ap_indexation: str = ""
+    maintenance: str = ""
+    utilities: str = ""
+    insurance: str = ""
+    inspection_conditions: str = ""
+
+
+class ProjectObjectIn(BaseModel):
+    address: str | None = None
+    kind: str | None = None
+    area: float | None = None
+    purchase_date: date | None = None
+    purchase_price: float | None = None
+    market_price: float | None = None
+    cadastral_price: float | None = None
+    cadastral_number: str | None = None
+    condition: str | None = None
+    statuses: list[str] | None = None
+    management: str | None = None
+    owner: str | None = None
+    tenant_contractor_id: int | None = None
+    contract_details: str | None = None
+    contract_folder_id: int | None = None
+    contract_date: date | None = None
+    handover_date: date | None = None
+    contract_end_date: date | None = None
+    op_size: str | None = None
+    ap_size: str | None = None
+    ap_payment_term: str | None = None
+    ap_indexation: str | None = None
+    maintenance: str | None = None
+    utilities: str | None = None
+    insurance: str | None = None
+    inspection_conditions: str | None = None
+
+
 class TaskListItem(BaseModel):
     """Строка в таблице задач."""
     model_config = ConfigDict(from_attributes=True)

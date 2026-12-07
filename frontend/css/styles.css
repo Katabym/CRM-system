@@ -457,6 +457,23 @@ table.data tbody tr:last-child td { border-bottom: none; }
 .c-links { font-size: 12px; }
 .chip-link { cursor: pointer; }
 .chip-link:hover { background: var(--green); color: #fff; }
+
+/* ---------- Карточка объекта ---------- */
+.obj-card {
+  background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow); margin-bottom: 16px; padding: 12px 16px;
+}
+.obj-head { display: flex; align-items: center; gap: 10px; }
+.obj-head .spacer { flex: 1; }
+.obj-toggle { background: none; border: none; color: var(--text-muted); font-size: 12px; cursor: pointer; padding: 2px 4px; }
+.obj-title { font-weight: 700; color: var(--green-dark); font-size: 15px; }
+.obj-body { margin-top: 12px; }
+.obj-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.obj-cols .detail-row .k { min-width: 150px; }
+.obj-utilities { white-space: normal; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; font-size: 13px; }
+@media (max-width: 900px) {
+  .obj-cols { grid-template-columns: 1fr; gap: 8px; }
+}
 .emp-task-row .left { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .mark-done { color: var(--green); font-weight: 700; }
 .mark-progress { color: var(--blue); font-weight: 700; }
