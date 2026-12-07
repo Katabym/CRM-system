@@ -96,7 +96,8 @@
 - **Письма и рассылки.** Шаблоны с переменными `{{Наименование}}`, `{{Размер АП}}` и др.,
   журнал отправок, задачи-рассылки с отправкой по расписанию и само-завершением.
 - **ИИ.** Дозаполнение письма из документов контрагента (PDF/DOCX/XLSX/TXT) и вкладка
-  «Агент» — чат с моделью.
+  «Агент» — чат с моделью. В чат можно прикреплять файлы: текст из документов уходит
+  как содержимое, картинки и аудио — как вложения к сообщению.
 
 ## Telegram-бот
 
@@ -154,7 +155,8 @@ data/                  # БД, файлы, хранилище (создаётс�
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBAPP_URL`, `TELEGRAM_PROXY` | бот и прокси к Telegram |
 | `SMS_PROVIDER`, `SMS_API_KEY`, `SMS_SENDER`, `SMS_NOTIFY_EMPLOYEES` | SMS (заготовка, по умолчанию в лог) |
 | `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | ИИ (OpenAI-совместимый API); пусто — «ИИ не настроен» |
-| `LLM_TIMEOUT`, `LLM_PROXY`, `LLM_MAX_DOC_CHARS`, `AGENT_RATE_LIMIT` | тонкая настройка ИИ |
+| `LLM_TIMEOUT`, `LLM_PROXY`, `LLM_MAX_DOC_CHARS`, `LLM_MAX_TOKENS`, `AGENT_RATE_LIMIT` | тонкая настройка ИИ |
+| `CHAT_ATTACH_MAX_MB`, `CHAT_ATTACH_TOTAL_MB` | лимиты вложений в чате «Агент» |
 
 Полный список с комментариями — в `backend/.env.example`.
 

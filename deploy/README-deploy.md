@@ -116,7 +116,10 @@ LLM_MODEL=
 LLM_TIMEOUT=60
 LLM_PROXY=
 LLM_MAX_DOC_CHARS=60000
+LLM_MAX_TOKENS=2500          # для reasoning-моделей ставьте с запасом
 AGENT_RATE_LIMIT=20
+CHAT_ATTACH_MAX_MB=10        # лимит одного вложения в чате «Агент»
+CHAT_ATTACH_TOTAL_MB=15      # лимит всех вложений в одном запросе
 ```
 
 Сгенерировать `SECRET_KEY`:
