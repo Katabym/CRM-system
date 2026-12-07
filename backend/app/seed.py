@@ -81,7 +81,34 @@ def seed_if_empty() -> None:
             role=Role.worker,
             status=UserStatus.reserve,
         )
-        db.add_all([admin, boss, worker1, worker2, pending, reserve])
+        manager = User(
+            full_name="Управляев У.У.",
+            position="Управляющий",
+            birth_date=date(1988, 2, 2),
+            email="manager@crm-demo.ru",
+            password_hash=hash_password("manager"),
+            role=Role.manager,
+            status=UserStatus.active,
+        )
+        lawyer = User(
+            full_name="Юристова Ю.Ю.",
+            position="Юрист",
+            birth_date=date(1992, 4, 4),
+            email="lawyer@crm-demo.ru",
+            password_hash=hash_password("lawyer"),
+            role=Role.lawyer,
+            status=UserStatus.active,
+        )
+        accountant = User(
+            full_name="Бухгалтерова Б.Б.",
+            position="Бухгалтер",
+            birth_date=date(1990, 6, 6),
+            email="accountant@crm-demo.ru",
+            password_hash=hash_password("accountant"),
+            role=Role.accountant,
+            status=UserStatus.active,
+        )
+        db.add_all([admin, boss, worker1, worker2, pending, reserve, manager, lawyer, accountant])
         db.flush()
 
         # --- проекты ---

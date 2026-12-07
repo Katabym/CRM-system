@@ -16,7 +16,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from sqlalchemy import select
 
 from .database import SessionLocal
-from .models import NotificationType, Task, TaskStatus
+from .models import NotificationType, Task, TaskStatus, User
 from .services.notifier import notify_user
 from .timeutil import today_msk
 
@@ -40,14 +40,17 @@ def check_deadlines() -> None:
             )
         ).unique().all()
 
+        # 1) помечаем задачи и фиксируем изменения ДО рассылки,
+        #    чтобы не держать блокировку БД во время сетевых вызовов
+        pending: list[tuple[int, str, str, list[int], str]] = []
         for task in tasks:
             if task.last_notified_day == today:
                 continue  # уже уведомляли сегодня
 
             days = (task.deadline - today).days
-            recipients = {a.id: a for a in task.assignees}
-            if task.creator_id not in recipients:
-                recipients[task.creator_id] = task.creator
+            recipient_ids = [a.id for a in task.assignees]
+            if task.creator_id not in recipient_ids:
+                recipient_ids.append(task.creator_id)
 
             if days < 0:
                 ntype = NotificationType.overdue
@@ -67,12 +70,17 @@ def check_deadlines() -> None:
                 text = f"Приближается дедлайн задачи «{task.title}» — {when} ({task.deadline.isoformat()})."
                 subject = "CRM: приближается дедлайн"
 
-            for user in recipients.values():
-                notify_user(db, user, ntype, text, task.id, email_subject=subject)
-
+            pending.append((task.id, ntype, text, recipient_ids, subject))
             task.last_notified_day = today
 
         db.commit()
+
+        # 2) рассылка
+        for task_id, ntype, text, recipient_ids, subject in pending:
+            users = db.scalars(select(User).where(User.id.in_(recipient_ids))).all()
+            for u in users:
+                notify_user(db, u, ntype, text, task_id, email_subject=subject)
+
     except Exception as exc:  # noqa: BLE001
         logger.error("Ошибка проверки дедлайнов: %s", exc)
         db.rollback()

@@ -10,7 +10,35 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..config import settings
-from ..models import Project, Task, TaskStatus, TaskTag, User
+from ..models import (
+    RECURRENCE_LABELS_RU,
+    Project,
+    Recurrence,
+    Role,
+    Task,
+    TaskStatus,
+    TaskTag,
+    User,
+    UserStatus,
+)
+
+# Русские подписи ролей и статусов сотрудника (для выгрузки/импорта)
+ROLE_RU = {
+    Role.worker: "Работник",
+    Role.lawyer: "Юрист",
+    Role.accountant: "Бухгалтер",
+    Role.boss: "Руководитель",
+    Role.manager: "Управляющий",
+    Role.admin: "Админ",
+}
+ROLE_FROM_RU = {v.lower(): k for k, v in ROLE_RU.items()}
+ROLE_FROM_RU.update({"начальник": Role.boss, "администратор": Role.admin})
+STATUS_USER_RU = {
+    UserStatus.pending: "Ожидает подтверждения",
+    UserStatus.active: "Активен",
+    UserStatus.reserve: "Резерв",
+}
+STATUS_USER_FROM_RU = {v.lower(): k for k, v in STATUS_USER_RU.items()}
 
 # Русские подписи статусов и тегов
 STATUS_RU = {
@@ -40,6 +68,8 @@ HEADERS = [
     "Статус",
     "Тег",
     "Проект",
+    "Дата постановки",
+    "Регулярность",
 ]
 
 HEADER_FILL = PatternFill("solid", fgColor="2E7D5B")
@@ -52,13 +82,20 @@ def _write_header(ws):
         cell.fill = HEADER_FILL
         cell.font = HEADER_FONT
         cell.alignment = Alignment(vertical="center", horizontal="center")
-    widths = [14, 24, 40, 30, 13, 40, 30, 14, 12, 18]
+    widths = [14, 24, 40, 30, 13, 40, 30, 14, 12, 18, 16, 22]
     for i, w in enumerate(widths, start=1):
         ws.column_dimensions[ws.cell(row=1, column=i).column_letter].width = w
 
 
 def _task_row(task: Task) -> list:
     assignees = ", ".join(a.full_name for a in task.assignees)
+    recurrence = ""
+    if task.recurrence and task.recurrence != Recurrence.none:
+        recurrence = RECURRENCE_LABELS_RU.get(task.recurrence, "")
+        if task.recurrence == Recurrence.interval and task.recurrence_days:
+            recurrence = f"каждые {task.recurrence_days} дн."
+        if not task.recurrence_active:
+            recurrence += " (остановлено)"
     return [
         task.created_at.strftime("%Y-%m-%d") if task.created_at else "",
         task.creator.full_name if task.creator else "",
@@ -70,6 +107,8 @@ def _task_row(task: Task) -> list:
         STATUS_RU.get(task.status, ""),
         TAG_RU.get(task.tag, ""),
         task.project.name if task.project else "",
+        task.created_at.strftime("%Y-%m-%d") if task.created_at else "",
+        recurrence,
     ]
 
 
@@ -219,7 +258,7 @@ def export_employees_to_xlsx(db: Session, path: Path) -> Path:
     wb = Workbook()
     ws = wb.active
     ws.title = "Сотрудники"
-    ws.append(["ФИО", "Должность", "Дата рождения", "Email", "Роль", "Статус"])
+    ws.append(["ФИО", "Должность", "Дата рождения", "Email", "Телефон", "Роль", "Статус"])
     for cell in ws[1]:
         cell.fill = HEADER_FILL
         cell.font = HEADER_FONT
@@ -229,10 +268,11 @@ def export_employees_to_xlsx(db: Session, path: Path) -> Path:
             u.position,
             u.birth_date.isoformat() if u.birth_date else "",
             u.email,
-            u.role.value,
-            u.status.value,
+            u.phone or "",
+            ROLE_RU.get(u.role, u.role.value),
+            STATUS_USER_RU.get(u.status, u.status.value),
         ])
-    for i, w in enumerate([26, 24, 16, 30, 10, 12], start=1):
+    for i, w in enumerate([26, 24, 16, 30, 18, 16, 14], start=1):
         ws.column_dimensions[ws.cell(row=1, column=i).column_letter].width = w
     wb.save(path)
     return path

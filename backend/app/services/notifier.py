@@ -49,7 +49,12 @@ def notify_user(
     task_id: int | None = None,
     email_subject: str = "CRM: уведомление",
 ) -> Notification | None:
-    """Создаёт уведомление и рассылает по каналам."""
+    """Создаёт уведомление и рассылает по каналам.
+
+    Запись в БД фиксируется ДО сетевых вызовов: иначе транзакция держит
+    блокировку SQLite всё время отправки (до десятков секунд), и API
+    получает «database is locked».
+    """
     if ntype in DEDUP_TYPES and _already_sent_today(db, user.id, ntype, message, task_id):
         return None  # такое уведомление сегодня уже было
 
@@ -60,23 +65,27 @@ def notify_user(
         message=message,
     )
     db.add(notif)
-    db.flush()
-
-    if channels.send_email(user.email, email_subject, message) == channels.STATUS_SENT:
-        notif.sent_email = True
-
-    if user.telegram_chat_id:
-        status = channels.send_telegram(user.telegram_chat_id, message)
-        if status == channels.STATUS_SENT:
-            notif.sent_telegram = True
-
-    if settings.sms_notify_employees and user.phone:
-        status = channels.send_sms(user.phone, message)
-        if status == channels.STATUS_SENT:
-            notif.sent_sms = True
-
     db.commit()
     db.refresh(notif)
+
+    delivered = False
+    if channels.send_email(user.email, email_subject, message) == channels.STATUS_SENT:
+        notif.sent_email = True
+        delivered = True
+
+    if user.telegram_chat_id:
+        if channels.send_telegram(user.telegram_chat_id, message) == channels.STATUS_SENT:
+            notif.sent_telegram = True
+            delivered = True
+
+    if settings.sms_notify_employees and user.phone:
+        if channels.send_sms(user.phone, message) == channels.STATUS_SENT:
+            notif.sent_sms = True
+            delivered = True
+
+    if delivered:
+        db.commit()
+        db.refresh(notif)
     return notif
 
 

@@ -113,6 +113,7 @@ def create_due_copies(db: Session) -> int:
     ).unique().all()
 
     created_total = 0
+    new_tasks: list[Task] = []
     for task in due:
         current = task
         created_here = 0
@@ -125,25 +126,28 @@ def create_due_copies(db: Session) -> int:
             new_task = _copy_task(db, current, run_date)
             current = new_task
             created_here += 1
+            new_tasks.append(new_task)
+        created_total += created_here
 
-        if created_here:
-            created_total += created_here
-            text = (
-                f"Создана новая задача по повторению: «{new_task.title}». "
-                f"Проект: {new_task.project.name if new_task.project else '—'}. "
-                f"Дедлайн: {new_task.deadline.isoformat() if new_task.deadline else 'не указан'}."
-            )
-            notify_users(
-                db,
-                list(new_task.assignees),
-                NotificationType.task_assigned,
-                text,
-                new_task.id,
-                email_subject="CRM: новая задача по повторению",
-                exclude_user_ids=[new_task.creator_id],
-            )
-
+    # фиксируем копии до рассылки, чтобы не держать блокировку БД при отправке
     db.commit()
+
+    for new_task in new_tasks:
+        text = (
+            f"Создана новая задача по повторению: «{new_task.title}». "
+            f"Проект: {new_task.project.name if new_task.project else '—'}. "
+            f"Дедлайн: {new_task.deadline.isoformat() if new_task.deadline else 'не указан'}."
+        )
+        notify_users(
+            db,
+            list(new_task.assignees),
+            NotificationType.task_assigned,
+            text,
+            new_task.id,
+            email_subject="CRM: новая задача по повторению",
+            exclude_user_ids=[new_task.creator_id],
+        )
+
     if created_total:
         logger.info("Создано копий регулярных задач: %s", created_total)
     return created_total

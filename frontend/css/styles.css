@@ -332,6 +332,9 @@ table.data tbody tr:last-child td { border-bottom: none; }
   margin-bottom: 7px; cursor: pointer;
 }
 .emp-task-row:hover { background: var(--green-light); }
+.emp-stat-link { color: var(--green-dark); font-weight: 700; cursor: pointer; text-decoration: underline dotted; }
+.emp-stat-link:hover { color: var(--green); }
+.emp-stat-link.warn { color: var(--red); }
 .emp-task-row .left { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .mark-done { color: var(--green); font-weight: 700; }
 .mark-progress { color: var(--blue); font-weight: 700; }

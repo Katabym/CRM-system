@@ -58,7 +58,7 @@ def send_email(to_email: str | None, subject: str, body: str) -> str:
 
 def _telegram_http(chat_id: str, text: str) -> bool:
     token = settings.telegram_bot_token
-    kwargs: dict = {"timeout": 20}
+    kwargs: dict = {"timeout": httpx.Timeout(10.0, connect=5.0)}
     proxy = (settings.telegram_proxy or "").strip()
     if proxy:
         kwargs["proxy"] = proxy

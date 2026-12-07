@@ -53,6 +53,8 @@ class UserOut(BaseModel):
 class UserWithStats(UserOut):
     total_tasks: int = 0
     closed_this_month: int = 0
+    overdue_count: int = 0        # открытые задачи с прошедшим дедлайном
+    late_done_count: int = 0      # завершённые позже дедлайна
 
 
 class UserCreateByAdmin(BaseModel):
@@ -118,6 +120,7 @@ class TaskListItem(BaseModel):
     status: TaskStatus
     deadline: date | None = None
     created_at: datetime
+    completed_at: datetime | None = None
     creator: UserShort
     assignees: list[UserShort] = []
     recurrence: Recurrence = Recurrence.none

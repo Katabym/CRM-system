@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from ..auth import hash_password
 from ..database import get_db
 from ..deps import get_current_user, require_admin, require_management
-from ..models import Task, TaskAssignee, TaskStatus, User, UserStatus
+from ..models import Role, Task, TaskAssignee, TaskStatus, User, UserStatus
 from ..schemas import (
     RoleUpdate,
     TaskListItem,
@@ -33,22 +33,41 @@ def _month_start() -> datetime:
     return datetime(today.year, today.month, 1)
 
 
-def _user_stats(db: Session, user_id: int) -> tuple[int, int]:
-    """Всего задач (ответственный или создатель) и закрыто за текущий месяц."""
+def _user_stats(db: Session, user_id: int) -> dict:
+    """Метрики сотрудника: всего, закрыто за месяц, просрочено, выполнено не в срок."""
     assigned_ids = select(TaskAssignee.task_id).where(TaskAssignee.user_id == user_id)
-    total = db.scalar(
-        select(func.count(func.distinct(Task.id))).where(
-            (Task.creator_id == user_id) | (Task.id.in_(assigned_ids))
-        )
-    ) or 0
+    own = (Task.creator_id == user_id) | (Task.id.in_(assigned_ids))
+
+    total = db.scalar(select(func.count(func.distinct(Task.id))).where(own)) or 0
     closed = db.scalar(
         select(func.count(func.distinct(Task.id))).where(
-            ((Task.creator_id == user_id) | (Task.id.in_(assigned_ids)))
-            & (Task.status == TaskStatus.done)
-            & (Task.completed_at >= _month_start())
+            own, Task.status == TaskStatus.done, Task.completed_at >= _month_start()
         )
     ) or 0
-    return total, closed
+    overdue = db.scalar(
+        select(func.count(func.distinct(Task.id))).where(
+            own,
+            Task.status != TaskStatus.done,
+            Task.deadline.is_not(None),
+            Task.deadline < today_msk(),
+        )
+    ) or 0
+    # завершена позже дня дедлайна
+    late_done = db.scalar(
+        select(func.count(func.distinct(Task.id))).where(
+            own,
+            Task.status == TaskStatus.done,
+            Task.deadline.is_not(None),
+            Task.completed_at.is_not(None),
+            func.date(Task.completed_at) > Task.deadline,
+        )
+    ) or 0
+    return {
+        "total_tasks": total,
+        "closed_this_month": closed,
+        "overdue_count": overdue,
+        "late_done_count": late_done,
+    }
 
 
 # ---------- Список сотрудников для выпадающих списков (все активные) ----------
@@ -73,10 +92,7 @@ def list_employees(
     ).all()
     result = []
     for u in users:
-        total, closed = _user_stats(db, u.id)
-        data = UserWithStats.model_validate(u).model_copy(
-            update={"total_tasks": total, "closed_this_month": closed}
-        )
+        data = UserWithStats.model_validate(u).model_copy(update=_user_stats(db, u.id))
         result.append(data)
     return result
 
@@ -96,6 +112,7 @@ def pending_users(
 @router.post("/{user_id}/approve", response_model=UserOut)
 def approve_user(
     user_id: int,
+    payload: dict | None = None,
     db: Session = Depends(get_db),
     user: User = Depends(require_management),
 ):
@@ -105,6 +122,13 @@ def approve_user(
     if target.status != UserStatus.pending:
         raise HTTPException(status_code=400, detail="Пользователь не в статусе ожидания")
     target.status = UserStatus.active
+    # роль можно назначить сразу при подтверждении (необязательно)
+    role_value = (payload or {}).get("role")
+    if role_value:
+        try:
+            target.role = Role(role_value)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Неизвестная роль") from None
     db.commit()
     db.refresh(target)
     return target
@@ -170,10 +194,7 @@ def get_employee(
     target = db.get(User, user_id)
     if not target:
         raise HTTPException(status_code=404, detail="Пользователь не найден")
-    total, closed = _user_stats(db, target.id)
-    return UserWithStats.model_validate(target).model_copy(
-        update={"total_tasks": total, "closed_this_month": closed}
-    )
+    return UserWithStats.model_validate(target).model_copy(update=_user_stats(db, target.id))
 
 
 # ---------- Создание сотрудника админом (сразу активен) ----------
