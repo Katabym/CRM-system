@@ -57,7 +57,7 @@ class UserStatus(str, enum.Enum):
 
 
 class TaskStatus(str, enum.Enum):
-    unassigned = "unassigned"   # не назначена
+    assigned = "assigned"       # назначено (дата постановки = created_at)
     in_progress = "in_progress" # в работе
     done = "done"               # завершена
 
@@ -66,6 +66,35 @@ class TaskTag(str, enum.Enum):
     urgent = "urgent"    # срочная
     normal = "normal"    # обычная
     regular = "regular"  # регулярная
+
+
+class Recurrence(str, enum.Enum):
+    """Периодичность повторения задачи."""
+
+    none = "none"
+    weekly = "weekly"      # еженедельно
+    monthly = "monthly"    # ежемесячно
+    interval = "interval"  # каждые N дней
+
+
+STATUS_LABELS_RU: dict[TaskStatus, str] = {
+    TaskStatus.assigned: "Назначено",
+    TaskStatus.in_progress: "В работе",
+    TaskStatus.done: "Завершена",
+}
+
+TAG_LABELS_RU: dict[TaskTag, str] = {
+    TaskTag.urgent: "Срочная",
+    TaskTag.normal: "Обычная",
+    TaskTag.regular: "Регулярная",
+}
+
+RECURRENCE_LABELS_RU: dict[Recurrence, str] = {
+    Recurrence.none: "Не повторяется",
+    Recurrence.weekly: "Еженедельно",
+    Recurrence.monthly: "Ежемесячно",
+    Recurrence.interval: "Каждые N дней",
+}
 
 
 class NotificationType(str, enum.Enum):
@@ -122,15 +151,22 @@ class Task(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"))
     creator_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    title: Mapped[str] = mapped_column(String(300))             # краткое описание
-    description: Mapped[str] = mapped_column(Text, default="")   # подробное
-    stages: Mapped[str] = mapped_column(Text, default="")        # этапы и действия
+    title: Mapped[str] = mapped_column(Text)                    # название задачи
+    description: Mapped[str] = mapped_column(Text, default="")   # задача (описание)
+    stages: Mapped[str] = mapped_column(Text, default="")        # реализация задачи
     tag: Mapped[TaskTag] = mapped_column(Enum(TaskTag), default=TaskTag.normal)
-    status: Mapped[TaskStatus] = mapped_column(Enum(TaskStatus), default=TaskStatus.unassigned)
+    status: Mapped[TaskStatus] = mapped_column(Enum(TaskStatus), default=TaskStatus.assigned)
     deadline: Mapped[date | None] = mapped_column(Date, nullable=True)
     initiator_comment: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now_msk)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    # ---- Регулярные задачи ----
+    recurrence: Mapped[Recurrence] = mapped_column(Enum(Recurrence), default=Recurrence.none)
+    recurrence_days: Mapped[int | None] = mapped_column(Integer, nullable=True)  # N для interval
+    series_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    next_run_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    recurrence_active: Mapped[bool] = mapped_column(Boolean, default=True)
     # защита от повторных уведомлений
     last_notified_day: Mapped[date | None] = mapped_column(Date, nullable=True)
 

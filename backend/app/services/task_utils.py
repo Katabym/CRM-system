@@ -42,10 +42,11 @@ def can_delete(task: Task, user: User) -> bool:
     return task.creator_id == user.id
 
 
-def task_detail_dict(task: Task) -> dict:
-    return {
+def task_detail_dict(task: Task, user: User | None = None) -> dict:
+    data = {
         "id": task.id,
         "project_id": task.project_id,
+        "project": task.project,
         "title": task.title,
         "tag": task.tag,
         "status": task.status,
@@ -60,4 +61,14 @@ def task_detail_dict(task: Task) -> dict:
         "comments": sorted(task.comments, key=lambda c: c.created_at),
         "attachments": task.attachments,
         "days_left": days_left(task.deadline),
+        "recurrence": task.recurrence,
+        "recurrence_days": task.recurrence_days,
+        "series_id": task.series_id,
+        "next_run_date": task.next_run_date,
+        "recurrence_active": task.recurrence_active,
     }
+    if user is not None:
+        data["can_edit"] = can_edit(task, user)
+        data["can_comment"] = can_comment(task, user)
+        data["can_delete"] = can_delete(task, user)
+    return data

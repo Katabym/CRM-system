@@ -133,11 +133,33 @@ def _m002_notifications_dedup(conn: Connection) -> None:
     logger.info("Миграция: таблица notifications пересоздана без uq_notif_dedup")
 
 
+def _m003_task_status_and_recurrence(conn: Connection) -> None:
+    """Статус «Назначено» вместо «Не назначена» + поля регулярных задач."""
+    for column, ddl in (
+        ("recurrence", "VARCHAR(10) NOT NULL DEFAULT 'none'"),
+        ("recurrence_days", "INTEGER"),
+        ("series_id", "INTEGER"),
+        ("next_run_date", "DATE"),
+        ("recurrence_active", "BOOLEAN NOT NULL DEFAULT 1"),
+    ):
+        _add_column(conn, "tasks", column, ddl)
+
+    if "status" in _columns(conn, "tasks"):
+        updated = conn.execute(
+            text("UPDATE tasks SET status='assigned' WHERE status='unassigned'")
+        ).rowcount
+        if updated:
+            logger.info("Миграция: %s задач переведены в статус «Назначено»", updated)
+
+    conn.execute(text("CREATE INDEX IF NOT EXISTS ix_tasks_series_id ON tasks (series_id)"))
+
+
 Migration = tuple[int, str, Callable[[Connection], None]]
 
 MIGRATIONS: list[Migration] = [
     (1, "users.phone", _m001_user_phone),
     (2, "notifications без uq_notif_dedup + sent_sms", _m002_notifications_dedup),
+    (3, "tasks: статус assigned + поля регулярности", _m003_task_status_and_recurrence),
 ]
 
 

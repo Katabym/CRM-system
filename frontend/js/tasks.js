@@ -13,28 +13,49 @@ const Tasks = (function () {
     return `<td class="${cls}" title="${title}">${U.fmtDate(t.deadline)}</td>`;
   }
 
+  function recurrenceBadge(t) {
+    if (!t.recurrence || t.recurrence === "none" || !t.recurrence_active) return "";
+    const label = U.recurrenceLabel(t.recurrence, t.recurrence_days);
+    const next = t.next_run_date ? ` · след. ${U.fmtDate(t.next_run_date)}` : "";
+    return `<span class="rec-badge" title="Повторение: ${U.esc(label + next)}">⟳</span>`;
+  }
+
   function renderTable(tasks, ctx) {
     if (!tasks.length) return '<div class="empty-state">Задач не найдено.</div>';
+    const showProject = ctx.scope !== "project";
     const rows = tasks
       .map((t) => {
-        const creators = U.esc(t.creator.full_name);
-        const assignees = t.assignees.length ? t.assignees.map((a) => U.esc(a.full_name)).join(", ") : '<span class="muted">не назначены</span>';
+        const creator = `${U.esc(t.creator.full_name)}, ${U.fmtDate(t.created_at)}`;
+        const assignees = t.assignees.length
+          ? t.assignees.map((a) => U.esc(a.full_name)).join(", ")
+          : '<span class="muted">не назначены</span>';
+        const project = t.project ? U.esc(t.project.name) : "—";
         return `<tr data-task="${t.id}">
-          <td>${creators}</td>
+          <td>${creator}</td>
           <td>${U.statusHtml(t.status)}</td>
           <td>${U.tagHtml(t.tag)}</td>
-          <td>${U.esc(t.title)}</td>
+          <td>${recurrenceBadge(t)}${U.esc(t.title)}</td>
           <td>${assignees}</td>
-          <td>${U.fmtDate(t.created_at)}</td>
+          ${showProject ? `<td>${project}</td>` : ""}
           ${deadlineCell(t)}
         </tr>`;
       })
       .join("");
     return `<div class="table-card"><table class="data">
       <thead><tr>
-        <th>Поставил</th><th>Статус</th><th>Тег</th><th>Суть задачи</th>
-        <th>Ответственный</th><th>Дата</th><th>Дедлайн</th>
+        <th>Поставил</th><th>Статус</th><th>Тег</th><th>Название задачи</th>
+        <th>Ответственный</th>${showProject ? "<th>Проект</th>" : ""}<th>Дедлайн</th>
       </tr></thead><tbody>${rows}</tbody></table></div>`;
+  }
+
+  function storageKey(ctx) {
+    return `crm_filters_${ctx.scope}${ctx.projectId ? "_p" + ctx.projectId : ""}`;
+  }
+  function loadSaved(ctx) {
+    try { return JSON.parse(localStorage.getItem(storageKey(ctx)) || "{}"); } catch { return {}; }
+  }
+  function saveFilters(ctx, data) {
+    try { localStorage.setItem(storageKey(ctx), JSON.stringify(data)); } catch {}
   }
 
   async function render(container, ctx) {
@@ -45,61 +66,141 @@ const Tasks = (function () {
       title = p ? p.name : "Проект";
     }
 
+    const saved = loadSaved(ctx);
+    const users = await API.get("/api/users/active").catch(() => []);
+    const projectOptions = App.getProjects().map((p) => ({ value: String(p.id), label: p.name }));
+    const userOptions = users.map((u) => ({ value: String(u.id), label: u.full_name }));
+
     container.innerHTML = `
       <div class="page-head">
         <h2>${U.esc(title)}</h2>
         <div class="spacer"></div>
         <button class="btn" id="createTaskBtn">+ Создать задачу</button>
       </div>
-      ${ctx.scope !== "completed" ? `
       <div class="filters">
-        <div class="field"><label>Название</label><input id="fTitle" placeholder="поиск по названию"></div>
-        <div class="field"><label>Ответственный (ФИО)</label><input id="fAssignee" placeholder="ФИО"></div>
-        <div class="field"><label>Создатель (ФИО)</label><input id="fCreator" placeholder="ФИО"></div>
-        <div class="field"><label>Дата с</label><input type="date" id="fFrom"></div>
-        <div class="field"><label>Дата по</label><input type="date" id="fTo"></div>
+        <div class="field"><label>Название</label><input id="fTitle" placeholder="поиск по названию" value="${U.esc(saved.title || "")}"></div>
+        <div class="field"><label>Ответственный</label><div id="fAssignee"></div></div>
+        <div class="field"><label>Создатель (ФИО)</label><input id="fCreator" placeholder="ФИО" value="${U.esc(saved.creator || "")}"></div>
+        ${ctx.scope !== "project" ? `<div class="field"><label>Проект</label><div id="fProject"></div></div>` : ""}
+        ${ctx.scope !== "completed" ? `<div class="field"><label>Статус</label><div id="fStatus"></div></div>` : ""}
+        <div class="field"><label>Тег</label><div id="fTag"></div></div>
+        <div class="field"><label>Дедлайн</label><div id="fDeadline"></div></div>
+        <div class="field"><label>Дата постановки с</label><input type="date" id="fFrom" value="${saved.dateFrom || ""}"></div>
+        <div class="field"><label>по</label><input type="date" id="fTo" value="${saved.dateTo || ""}"></div>
         ${ctx.scope === "project" ? `
-        <div class="field checkbox-row"><input type="checkbox" id="fShowDone"><label for="fShowDone" style="font-size:13px;color:var(--text)">Показать завершённые</label></div>` : ""}
-        <button class="btn btn-outline btn-sm" id="applyFilters">Применить</button>
-      </div>` : ""}
+        <div class="field checkbox-row"><input type="checkbox" id="fShowDone" ${saved.showDone ? "checked" : ""}><label for="fShowDone" style="font-size:13px;color:var(--text)">Показать завершённые</label></div>` : ""}
+        <button class="btn btn-outline btn-sm" id="resetFilters">Сбросить</button>
+      </div>
       <div id="tableHolder"><div class="loader">Загрузка…</div></div>
     `;
 
+    const ms = {};
+    ms.assignee = MultiSelect.create(document.getElementById("fAssignee"), {
+      options: userOptions,
+      selected: saved.assigneeIds || [],
+      placeholder: "Все",
+      onChange: () => load(),
+    });
+    if (document.getElementById("fProject")) {
+      ms.project = MultiSelect.create(document.getElementById("fProject"), {
+        options: projectOptions,
+        selected: saved.projectIds || [],
+        placeholder: "Все",
+        onChange: () => load(),
+      });
+    }
+    if (document.getElementById("fStatus")) {
+      ms.status = MultiSelect.create(document.getElementById("fStatus"), {
+        options: U.statusOptions(),
+        selected: saved.statuses || [],
+        placeholder: "Все",
+        onChange: () => load(),
+      });
+    }
+    ms.tag = MultiSelect.create(document.getElementById("fTag"), {
+      options: U.tagOptions(),
+      selected: saved.tags || [],
+      placeholder: "Все",
+      onChange: () => load(),
+    });
+    ms.deadline = MultiSelect.create(document.getElementById("fDeadline"), {
+      options: U.deadlineOptions(),
+      selected: saved.deadlines || [],
+      placeholder: "Любой",
+      onChange: () => load(),
+    });
+
+    function currentFilters() {
+      return {
+        title: document.getElementById("fTitle").value.trim(),
+        creator: document.getElementById("fCreator").value.trim(),
+        dateFrom: document.getElementById("fFrom").value || "",
+        dateTo: document.getElementById("fTo").value || "",
+        showDone: !!(document.getElementById("fShowDone") || {}).checked,
+        assigneeIds: ms.assignee.value,
+        projectIds: ms.project ? ms.project.value : [],
+        statuses: ms.status ? ms.status.value : [],
+        tags: ms.tag.value,
+        deadlines: ms.deadline.value,
+      };
+    }
+
     async function load() {
+      const f = currentFilters();
+      saveFilters(ctx, f);
+
       const params = new URLSearchParams();
-      params.set("scope", ctx.scope === "project" ? "project" : ctx.scope);
-      if (ctx.projectId) params.set("project_id", ctx.projectId);
-      const fi = document.getElementById("fTitle");
-      if (fi && fi.value.trim()) params.set("title", fi.value.trim());
-      const fa = document.getElementById("fAssignee");
-      if (fa && fa.value.trim()) params.set("assignee", fa.value.trim());
-      const fc = document.getElementById("fCreator");
-      if (fc && fc.value.trim()) params.set("creator", fc.value.trim());
-      const ff = document.getElementById("fFrom");
-      if (ff && ff.value) params.set("date_from", ff.value);
-      const ft = document.getElementById("fTo");
-      if (ft && ft.value) params.set("date_to", ft.value);
-      const sd = document.getElementById("fShowDone");
-      if (sd && sd.checked) params.set("show_completed", "true");
+      params.set("scope", ctx.scope);
+      if (ctx.projectId) params.append("project_id", ctx.projectId);
+      if (f.title) params.set("title", f.title);
+      if (f.creator) params.set("creator", f.creator);
+      if (f.dateFrom) params.set("date_from", f.dateFrom);
+      if (f.dateTo) params.set("date_to", f.dateTo);
+      if (f.showDone) params.set("show_completed", "true");
+      f.assigneeIds.forEach((v) => params.append("assignee_id", v));
+      if (!ctx.projectId) f.projectIds.forEach((v) => params.append("project_id", v));
+      f.statuses.forEach((v) => params.append("status", v));
+      f.tags.forEach((v) => params.append("tag", v));
+      f.deadlines.forEach((v) => params.append("deadline", v));
 
       const tasks = await API.get("/api/tasks?" + params.toString());
       const holder = document.getElementById("tableHolder");
       holder.innerHTML = renderTable(tasks, ctx);
       holder.querySelectorAll("[data-task]").forEach((tr) => {
-        tr.addEventListener("click", () => TaskModal.openTask(Number(tr.getAttribute("data-task")), { onDeleted: () => load() }));
+        tr.addEventListener("click", () =>
+          TaskModal.openTask(Number(tr.getAttribute("data-task")), { onDeleted: () => load() })
+        );
       });
     }
 
     document.getElementById("createTaskBtn").addEventListener("click", () =>
-      TaskForm.open({ projectId: ctx.projectId || (App.getProjects()[0] && App.getProjects()[0].id), onSaved: load })
+      TaskForm.open({
+        projectId: ctx.projectId || (App.getProjects()[0] && App.getProjects()[0].id),
+        onSaved: load,
+      })
     );
 
-    const apply = document.getElementById("applyFilters");
-    if (apply) apply.addEventListener("click", load);
-    // авто-применение при вводе
-    ["fTitle", "fAssignee", "fCreator"].forEach((id) => {
+    document.getElementById("resetFilters").addEventListener("click", () => {
+      document.getElementById("fTitle").value = "";
+      document.getElementById("fCreator").value = "";
+      document.getElementById("fFrom").value = "";
+      document.getElementById("fTo").value = "";
+      const sd = document.getElementById("fShowDone");
+      if (sd) sd.checked = false;
+      Object.values(ms).forEach((m) => m.set([]));
+      load();
+    });
+
+    ["fTitle", "fCreator"].forEach((id) => {
       const el = document.getElementById(id);
-      if (el) { let tmr; el.addEventListener("input", () => { clearTimeout(tmr); tmr = setTimeout(load, 350); }); }
+      if (el) {
+        let tmr;
+        el.addEventListener("input", () => { clearTimeout(tmr); tmr = setTimeout(load, 350); });
+      }
+    });
+    ["fFrom", "fTo"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener("change", load);
     });
     const sd = document.getElementById("fShowDone");
     if (sd) sd.addEventListener("change", load);
@@ -132,9 +233,9 @@ const TaskForm = (function () {
           </select>
         </div>
       </div>
-      <div class="field"><label>Краткое описание задачи *</label><input id="tfTitle" placeholder="Суть задачи" /></div>
-      <div class="field"><label>Подробное описание</label><textarea id="tfDesc" rows="2"></textarea></div>
-      <div class="field"><label>Этапы и действия по выполнению</label><textarea id="tfStages" rows="3"></textarea></div>
+      <div class="field"><label>Название задачи *</label><textarea id="tfTitle" rows="1" placeholder="Коротко: что нужно сделать"></textarea></div>
+      <div class="field"><label>Задача</label><textarea id="tfDesc" rows="4" placeholder="Подробное описание задачи"></textarea></div>
+      <div class="field"><label>Реализация задачи</label><textarea id="tfStages" rows="4" placeholder="Этапы и действия по выполнению"></textarea></div>
       <div class="field"><label>Ответственные (начните вводить ФИО)</label>
         <div class="autocomplete">
           <input id="tfAssigneeInput" placeholder="Поиск сотрудника..." autocomplete="off" />
@@ -143,16 +244,18 @@ const TaskForm = (function () {
         <div class="tag-preview-list" id="tfChips"></div>
       </div>
       <div class="grid-2">
-        <div class="field"><label>Дедлайн</label><input type="date" id="tfDeadline" /></div>
-        <div class="field"><label>Статус</label>
-          <select id="tfStatus">
-            <option value="unassigned" selected>Не назначена</option>
-            <option value="in_progress">В работе</option>
-            <option value="done">Завершена</option>
+        <div class="field"><label>Дедлайн</label><input type="date" id="tfDeadline" value="${opts.deadline || ""}" /></div>
+        <div class="field"><label>Повторение</label>
+          <select id="tfRec">
+            <option value="none" selected>Не повторяется</option>
+            <option value="weekly">Еженедельно</option>
+            <option value="monthly">Ежемесячно</option>
+            <option value="interval">Каждые N дней</option>
           </select>
         </div>
       </div>
-      <div class="field"><label>Комментарий инициатора (опционально)</label><textarea id="tfComment" rows="2"></textarea></div>
+      <div class="field hidden" id="tfRecDaysWrap"><label>Повторять каждые, дней</label><input type="number" id="tfRecDays" min="1" max="3650" value="30" /></div>
+      <div class="field"><label>Комментарий инициатора (опционально)</label><textarea id="tfComment" rows="3"></textarea></div>
       <div class="field"><label>Прикрепить документ (до 20 МБ, опционально)</label><input type="file" id="tfFile" /></div>
     `;
 
@@ -163,6 +266,21 @@ const TaskForm = (function () {
       footerHtml: `<button class="btn btn-outline" data-close>Отмена</button><button class="btn" id="tfSave">Создать</button>`,
     });
     handle.modal.querySelector("[data-close]").addEventListener("click", () => handle.close());
+
+    const recSel = handle.modal.querySelector("#tfRec");
+    const recDaysWrap = handle.modal.querySelector("#tfRecDaysWrap");
+    function syncRec() {
+      recDaysWrap.classList.toggle("hidden", recSel.value !== "interval");
+    }
+    recSel.addEventListener("change", syncRec);
+    // тег «Регулярная» включает повторение по умолчанию
+    handle.modal.querySelector("#tfTag").addEventListener("change", (e) => {
+      if (e.target.value === "regular" && recSel.value === "none") {
+        recSel.value = "weekly";
+      }
+      syncRec();
+    });
+    syncRec();
 
     const selected = [];
     const chipsEl = handle.modal.querySelector("#tfChips");
@@ -213,17 +331,19 @@ const TaskForm = (function () {
 
     handle.modal.querySelector("#tfSave").addEventListener("click", async () => {
       const title = handle.modal.querySelector("#tfTitle").value.trim();
-      if (!title) { U.toast("Введите краткое описание", true); return; }
+      if (!title) { U.toast("Введите название задачи", true); return; }
+      const recurrence = recSel.value;
       const payload = {
         project_id: Number(handle.modal.querySelector("#tfProject").value),
         title,
         description: handle.modal.querySelector("#tfDesc").value.trim(),
         stages: handle.modal.querySelector("#tfStages").value.trim(),
         tag: handle.modal.querySelector("#tfTag").value,
-        status: handle.modal.querySelector("#tfStatus").value,
         deadline: handle.modal.querySelector("#tfDeadline").value || null,
         initiator_comment: handle.modal.querySelector("#tfComment").value.trim(),
         assignee_ids: selected.map((u) => u.id),
+        recurrence,
+        recurrence_days: recurrence === "interval" ? Number(handle.modal.querySelector("#tfRecDays").value) || null : null,
       };
       try {
         const created = await API.post("/api/tasks", payload);

@@ -26,7 +26,7 @@ const Stats = (function () {
         <div class="stat-card"><div class="value">${s.done_this_month}</div><div class="label">Закрыто за месяц</div></div>
         <div class="stat-card warn"><div class="value">${s.overdue}</div><div class="label">Просрочено</div></div>
         <div class="stat-card warn"><div class="value">${s.due_soon}</div><div class="label">Дедлайн в ближайшие 2 дня</div></div>
-        <div class="stat-card"><div class="value">${s.unassigned}</div><div class="label">Не назначено</div></div>
+        <div class="stat-card"><div class="value">${s.assigned}</div><div class="label">Назначено</div></div>
       </div>
       <div class="section-title">По проектам</div>
       <div class="table-card"><table class="data">

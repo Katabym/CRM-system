@@ -145,6 +145,50 @@ button { font-family: inherit; cursor: pointer; }
 .checkbox-row { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 13px; }
 .checkbox-row input { width: 16px; height: 16px; accent-color: var(--green); }
 
+/* ---------- Мультивыбор в фильтрах ---------- */
+.ms { position: relative; min-width: 160px; }
+.ms-btn {
+  width: 100%; display: flex; align-items: center; gap: 8px; cursor: pointer;
+  padding: 7px 9px; font-size: 13px; font-family: inherit;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: #fff; color: var(--text-muted); text-align: left;
+}
+.ms-btn.has-value { color: var(--text); font-weight: 600; }
+.ms-btn:hover { border-color: var(--green); }
+.ms-caption { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-caret { color: var(--text-muted); font-size: 11px; }
+.ms-panel {
+  position: absolute; z-index: 40; top: calc(100% + 4px); left: 0; min-width: 100%;
+  background: #fff; border: 1px solid var(--border); border-radius: var(--radius-sm);
+  box-shadow: var(--shadow); padding: 8px; max-height: 300px; display: flex; flex-direction: column;
+}
+.ms-search {
+  width: 100%; padding: 6px 8px; font-size: 13px; margin-bottom: 6px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm); font-family: inherit;
+}
+.ms-list { overflow-y: auto; max-height: 220px; }
+.ms-item {
+  display: flex; align-items: center; gap: 8px; padding: 6px 6px;
+  border-radius: 6px; font-size: 13px; cursor: pointer; font-weight: 500;
+}
+.ms-item:hover { background: var(--green-light); }
+.ms-item input { width: 15px; height: 15px; accent-color: var(--green); }
+.ms-empty { padding: 8px; font-size: 13px; color: var(--text-muted); }
+.ms-foot { border-top: 1px solid var(--border); margin-top: 6px; padding-top: 6px; text-align: right; }
+.ms-foot .link-btn { font-size: 12px; }
+.hidden { display: none !important; }
+
+/* ---------- Регулярные задачи ---------- */
+.rec-badge {
+  display: inline-block; margin-right: 6px; color: var(--accent-warm);
+  font-weight: 700; font-size: 13px;
+}
+.edit-actions {
+  display: flex; align-items: center; gap: 10px; margin-top: 14px;
+  padding-top: 12px; border-top: 1px solid var(--border);
+}
+.edit-actions .spacer { flex: 1; }
+
 /* ---------- Таблица задач ---------- */
 .table-card {
   background: var(--bg-panel); border: 1px solid var(--border);
@@ -174,6 +218,7 @@ table.data tbody tr:last-child td { border-bottom: none; }
 /* статус-бейдж */
 .status { padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }
 .status.unassigned { background: #efe8d8; color: #7a6f52; }
+.status.assigned { background: #efe8d8; color: #7a6f52; }
 .status.in_progress { background: var(--blue-light); color: var(--blue); }
 .status.done { background: var(--green-light); color: var(--green-dark); }
 .deadline-over { color: var(--red); font-weight: 700; }

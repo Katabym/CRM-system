@@ -14,7 +14,7 @@ from ..models import Project, Task, TaskStatus, TaskTag, User
 
 # Русские подписи статусов и тегов
 STATUS_RU = {
-    TaskStatus.unassigned: "Не назначена",
+    TaskStatus.assigned: "Назначено",
     TaskStatus.in_progress: "В работе",
     TaskStatus.done: "Завершена",
 }
@@ -24,16 +24,18 @@ TAG_RU = {
     TaskTag.regular: "Регулярная",
 }
 STATUS_FROM_RU = {v.lower(): k for k, v in STATUS_RU.items()}
+# старые названия статусов из прежних таблиц
+STATUS_FROM_RU.update({"не назначена": TaskStatus.assigned, "назначена": TaskStatus.assigned})
 TAG_FROM_RU = {v.lower(): k for k, v in TAG_RU.items()}
 
 # Заголовки — совместимы с исходными Google-таблицами
 HEADERS = [
     "Дата",
     "Кто поставил задачу",
-    "Суть задачи",
+    "Название задачи",
     "Ответственный за выполнение",
     "Дедлайн",
-    "Этапы и действия по выполнению",
+    "Реализация задачи",
     "Комментарии инициатора",
     "Статус",
     "Тег",
@@ -153,10 +155,10 @@ def import_tasks_from_xlsx(
 
         c_date = col("дата")
         c_creator = col("кто поставил", "поставил")
-        c_title = col("суть", "задач")
+        c_title = col("название", "суть", "задач")
         c_assignee = col("ответствен")
         c_deadline = col("дедлайн")
-        c_stages = col("этап", "действи")
+        c_stages = col("реализац", "этап", "действи")
         c_comment = col("коммент")
         c_status = col("статус")
         c_tag = col("тег")
@@ -178,11 +180,11 @@ def import_tasks_from_xlsx(
             task = Task(
                 project_id=project.id,
                 creator_id=(creator_user.id if creator_user else creator.id),
-                title=str(title).strip()[:300],
+                title=str(title).strip(),
                 description=str(get(c_stages) or "").strip(),
                 stages=str(get(c_stages) or "").strip(),
                 initiator_comment=str(get(c_comment) or "").strip(),
-                status=_map_enum(get(c_status), STATUS_FROM_RU, TaskStatus.unassigned),
+                status=_map_enum(get(c_status), STATUS_FROM_RU, TaskStatus.assigned),
                 tag=_map_enum(get(c_tag), TAG_FROM_RU, TaskTag.normal),
                 deadline=_parse_date(get(c_deadline)),
             )

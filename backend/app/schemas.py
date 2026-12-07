@@ -5,7 +5,7 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-from .models import NotificationType, Role, TaskStatus, TaskTag, UserStatus
+from .models import NotificationType, Recurrence, Role, TaskStatus, TaskTag, UserStatus
 
 
 # ---------- Auth / Users ----------
@@ -112,6 +112,7 @@ class TaskListItem(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
     project_id: int
+    project: ProjectOut | None = None
     title: str
     tag: TaskTag
     status: TaskStatus
@@ -119,6 +120,11 @@ class TaskListItem(BaseModel):
     created_at: datetime
     creator: UserShort
     assignees: list[UserShort] = []
+    recurrence: Recurrence = Recurrence.none
+    recurrence_days: int | None = None
+    series_id: int | None = None
+    next_run_date: date | None = None
+    recurrence_active: bool = True
 
 
 class TaskDetail(TaskListItem):
@@ -129,22 +135,27 @@ class TaskDetail(TaskListItem):
     comments: list[CommentOut] = []
     attachments: list[AttachmentOut] = []
     days_left: int | None = None  # оставшийся срок до дедлайна (может быть < 0)
+    # права текущего пользователя (считает сервер)
+    can_edit: bool = False
+    can_comment: bool = False
+    can_delete: bool = False
 
 
 class TaskCreate(BaseModel):
     project_id: int
-    title: str = Field(min_length=1, max_length=300)
+    title: str = Field(min_length=1)   # без ограничения длины
     description: str = ""
     stages: str = ""
     tag: TaskTag = TaskTag.normal
-    status: TaskStatus = TaskStatus.unassigned
     deadline: date | None = None
     initiator_comment: str = ""
     assignee_ids: list[int] = []
+    recurrence: Recurrence = Recurrence.none
+    recurrence_days: int | None = Field(default=None, ge=1, le=3650)
 
 
 class TaskUpdate(BaseModel):
-    title: str | None = None
+    title: str | None = Field(default=None, min_length=1)
     description: str | None = None
     stages: str | None = None
     tag: TaskTag | None = None
@@ -152,6 +163,9 @@ class TaskUpdate(BaseModel):
     deadline: date | None = None
     initiator_comment: str | None = None
     assignee_ids: list[int] | None = None
+    recurrence: Recurrence | None = None
+    recurrence_days: int | None = Field(default=None, ge=1, le=3650)
+    recurrence_active: bool | None = None
 
 
 class CommentCreate(BaseModel):
@@ -194,7 +208,7 @@ class PeriodIn(BaseModel):
 # ---------- Stats ----------
 class StatsOut(BaseModel):
     total: int
-    unassigned: int
+    assigned: int
     in_progress: int
     done: int
     done_this_month: int

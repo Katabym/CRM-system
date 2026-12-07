@@ -46,15 +46,23 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 log = logging.getLogger("crm.bot")
 
 API_BASE = os.environ.get("CRM_API_BASE", "http://127.0.0.1:8000")
-ROLE_LEVEL = {"worker": 1, "boss": 2, "admin": 3}
+MANAGEMENT_ROLES = {"boss", "manager", "admin"}
+ADMIN_ROLES = {"admin"}
 
 STATUS_RU = {
-    "unassigned": "Не назначена",
+    "assigned": "Назначено",
     "in_progress": "В работе",
     "done": "Завершена",
 }
 TAG_RU = {"urgent": "Срочная", "normal": "Обычная", "regular": "Регулярная"}
-ROLE_RU = {"worker": "Работник", "boss": "Начальник", "admin": "Админ"}
+ROLE_RU = {
+    "worker": "Работник",
+    "lawyer": "Юрист",
+    "accountant": "Бухгалтер",
+    "boss": "Руководитель",
+    "manager": "Управляющий",
+    "admin": "Админ",
+}
 
 router = Router()
 
@@ -102,14 +110,14 @@ def main_kb(role: str = "worker") -> ReplyKeyboardMarkup:
     rows = [[KeyboardButton(text="📋 Мои задачи")]]
     if settings.telegram_webapp_url.startswith("https://"):
         rows.append([KeyboardButton(text="🖥 Открыть панель", web_app=WebAppInfo(url=settings.telegram_webapp_url))])
-    if ROLE_LEVEL.get(role, 1) >= 2:
+    if role in MANAGEMENT_ROLES:
         rows.append([KeyboardButton(text="📄 Отчёт (xlsx)")])
     return ReplyKeyboardMarkup(keyboard=rows, resize_keyboard=True)
 
 
 def is_boss(chat_id: int) -> bool:
     s = sessions.get(chat_id)
-    return bool(s) and ROLE_LEVEL.get(s.get("role", "worker"), 1) >= 2
+    return bool(s) and s.get("role", "worker") in MANAGEMENT_ROLES
 
 
 # ---------- /start ----------

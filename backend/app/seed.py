@@ -119,7 +119,7 @@ def seed_if_empty() -> None:
                 "Настроить ежедневное резервное копирование БД.",
                 "1. Выбор инструмента\n2. Настройка\n3. Тест",
                 [worker1], today + timedelta(days=5), TaskTag.normal,
-                TaskStatus.unassigned)
+                TaskStatus.assigned)
         t3 = mk(p2, worker1, "Обновить документацию по API",
                 "Актуализировать описание методов API.",
                 "1. Ревизия\n2. Правки",
@@ -134,7 +134,7 @@ def seed_if_empty() -> None:
                 "Подготовить регламент ежемесячной отчётности.",
                 "1. Черновик\n2. Согласование",
                 [worker1, worker2], today + timedelta(days=10), TaskTag.regular,
-                TaskStatus.unassigned)
+                TaskStatus.assigned)
 
         db.add_all([t1, t2, t3, t4, t5])
         db.flush()

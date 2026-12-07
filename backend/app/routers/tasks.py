@@ -2,34 +2,41 @@
 комментарии и вложения."""
 from __future__ import annotations
 
+import calendar
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from fastapi import (
     APIRouter,
     Depends,
     File,
-    Form,
     HTTPException,
     Query,
     UploadFile,
 )
 from fastapi.responses import FileResponse
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..database import get_db
-from ..deps import get_current_user
+from ..deps import get_current_user, is_management
 from ..models import (
+    MANAGEMENT_ROLES,
+    RECURRENCE_LABELS_RU,
+    STATUS_LABELS_RU,
+    TAG_LABELS_RU,
     Attachment,
     Comment,
+    NotificationType,
     Project,
+    Recurrence,
     Task,
     TaskStatus,
     TaskTag,
     User,
+    UserStatus,
 )
 from ..schemas import (
     CommentCreate,
@@ -39,13 +46,17 @@ from ..schemas import (
     TaskListItem,
     TaskUpdate,
 )
-from ..services.notifier import notify_user
+from ..services.notifier import notify_users
+from ..services.recurrence import first_next_run
 from ..services.task_utils import can_comment, can_delete, can_edit, task_detail_dict
-from ..timeutil import now_msk
+from ..timeutil import now_msk, today_msk
 
 router = APIRouter(prefix="/api/tasks", tags=["tasks"])
 
 MAX_FILE_SIZE = 20 * 1024 * 1024  # 20 МБ
+
+# Готовые варианты фильтра по дедлайну
+DEADLINE_PRESETS = ("overdue", "today", "tomorrow", "week", "month", "none")
 
 
 def _resolve_assignees(db: Session, ids: list[int]) -> list[User]:
@@ -55,58 +66,137 @@ def _resolve_assignees(db: Session, ids: list[int]) -> list[User]:
     return list(users)
 
 
-def _apply_text_filters(stmt, title: str | None, assignee: str | None, creator: str | None):
+# ---------------------------------------------------------------------------
+# Фильтры
+# ---------------------------------------------------------------------------
+
+def _deadline_clause(preset: str, today: date):
+    """Условие SQL по готовому варианту дедлайна."""
+    if preset == "overdue":
+        return and_(
+            Task.deadline.is_not(None),
+            Task.deadline < today,
+            Task.status != TaskStatus.done,
+        )
+    if preset == "today":
+        return Task.deadline == today
+    if preset == "tomorrow":
+        return Task.deadline == today + timedelta(days=1)
+    if preset == "week":
+        # до конца текущей недели (неделя с понедельника)
+        end = today + timedelta(days=6 - today.weekday())
+        return and_(Task.deadline.is_not(None), Task.deadline >= today, Task.deadline <= end)
+    if preset == "month":
+        first = date(today.year, today.month, 1)
+        last = date(today.year, today.month, calendar.monthrange(today.year, today.month)[1])
+        return and_(Task.deadline.is_not(None), Task.deadline >= first, Task.deadline <= last)
+    if preset == "none":
+        return Task.deadline.is_(None)
+    return None
+
+
+def _apply_filters(
+    stmt,
+    *,
+    title: str | None = None,
+    assignee: str | None = None,
+    creator: str | None = None,
+    assignee_ids: list[int] | None = None,
+    project_ids: list[int] | None = None,
+    statuses: list[TaskStatus] | None = None,
+    tags: list[TaskTag] | None = None,
+    deadlines: list[str] | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+):
+    """Разные фильтры складываются через И, значения одного фильтра — через ИЛИ."""
     if title:
         stmt = stmt.where(Task.title.ilike(f"%{title}%"))
     if creator:
         stmt = stmt.where(Task.creator.has(User.full_name.ilike(f"%{creator}%")))
     if assignee:
         stmt = stmt.where(Task.assignees.any(User.full_name.ilike(f"%{assignee}%")))
-    return stmt
 
-
-@router.get("", response_model=list[TaskListItem])
-def list_tasks(
-    db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
-    project_id: int | None = Query(None),
-    scope: str = Query("project", description="project | mine | completed"),
-    show_completed: bool = Query(False),
-    title: str | None = Query(None),
-    assignee: str | None = Query(None),
-    creator: str | None = Query(None),
-    date_from: date | None = Query(None),
-    date_to: date | None = Query(None),
-):
-    stmt = select(Task)
-
-    if project_id is not None:
-        stmt = stmt.where(Task.project_id == project_id)
-
-    if scope == "mine":
-        # задачи где пользователь ответственный ИЛИ создатель, не завершённые по умолчанию
-        stmt = stmt.where(
-            or_(Task.creator_id == user.id, Task.assignees.any(User.id == user.id))
-        )
-    elif scope == "completed":
-        stmt = stmt.where(
-            or_(Task.creator_id == user.id, Task.assignees.any(User.id == user.id))
-        ).where(Task.status == TaskStatus.done)
-
-    # Скрытие завершённых (кроме вкладки "Завершённые")
-    if scope != "completed" and not show_completed:
-        stmt = stmt.where(Task.status != TaskStatus.done)
+    if assignee_ids:
+        stmt = stmt.where(Task.assignees.any(User.id.in_(assignee_ids)))
+    if project_ids:
+        stmt = stmt.where(Task.project_id.in_(project_ids))
+    if statuses:
+        stmt = stmt.where(Task.status.in_(statuses))
+    if tags:
+        stmt = stmt.where(Task.tag.in_(tags))
+    if deadlines:
+        today = today_msk()
+        clauses = [c for c in (_deadline_clause(p, today) for p in deadlines) if c is not None]
+        if clauses:
+            stmt = stmt.where(or_(*clauses))
 
     if date_from:
         stmt = stmt.where(Task.created_at >= datetime.combine(date_from, datetime.min.time()))
     if date_to:
         stmt = stmt.where(Task.created_at <= datetime.combine(date_to, datetime.max.time()))
+    return stmt
 
-    stmt = _apply_text_filters(stmt, title, assignee, creator)
+
+# ---------------------------------------------------------------------------
+# Список и детали
+# ---------------------------------------------------------------------------
+
+@router.get("", response_model=list[TaskListItem])
+def list_tasks(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    project_id: list[int] | None = Query(None, description="проект (можно несколько)"),
+    scope: str = Query("project", description="project | mine | completed"),
+    show_completed: bool = Query(False),
+    title: str | None = Query(None),
+    assignee: str | None = Query(None),
+    creator: str | None = Query(None),
+    assignee_id: list[int] | None = Query(None),
+    status: list[TaskStatus] | None = Query(None),
+    tag: list[TaskTag] | None = Query(None),
+    deadline: list[str] | None = Query(None, description="overdue|today|tomorrow|week|month|none"),
+    date_from: date | None = Query(None),
+    date_to: date | None = Query(None),
+):
+    stmt = select(Task)
+    manager = is_management(user)
+
+    if project_id:
+        stmt = stmt.where(Task.project_id.in_(project_id))
+
+    if scope == "mine" and not manager:
+        # свои задачи: где ответственный или создатель
+        stmt = stmt.where(
+            or_(Task.creator_id == user.id, Task.assignees.any(User.id == user.id))
+        )
+    elif scope == "completed":
+        if not manager:
+            stmt = stmt.where(
+                or_(Task.creator_id == user.id, Task.assignees.any(User.id == user.id))
+            )
+        stmt = stmt.where(Task.status == TaskStatus.done)
+
+    # Скрытие завершённых (кроме вкладки «Завершённые»)
+    if scope != "completed" and not show_completed:
+        stmt = stmt.where(Task.status != TaskStatus.done)
+
+    stmt = _apply_filters(
+        stmt,
+        title=title,
+        assignee=assignee,
+        creator=creator,
+        assignee_ids=assignee_id,
+        project_ids=None,  # проекты уже отфильтрованы выше
+        statuses=status,
+        tags=tag,
+        deadlines=[d for d in (deadline or []) if d in DEADLINE_PRESETS],
+        date_from=date_from,
+        date_to=date_to,
+    )
     stmt = stmt.order_by(Task.created_at.desc())
 
-    tasks = db.scalars(stmt).unique().all()
-    return tasks
+    return db.scalars(stmt).unique().all()
 
 
 @router.get("/{task_id}", response_model=TaskDetail)
@@ -114,22 +204,69 @@ def get_task(task_id: int, db: Session = Depends(get_db), user: User = Depends(g
     task = db.get(Task, task_id)
     if not task:
         raise HTTPException(status_code=404, detail="Задача не найдена")
-    return task_detail_dict(task)
+    return task_detail_dict(task, user)
 
 
-def _notify_assignees_new(db: Session, task: Task):
+# ---------------------------------------------------------------------------
+# Уведомления
+# ---------------------------------------------------------------------------
+
+def _management_users(db: Session) -> list[User]:
+    return list(
+        db.scalars(
+            select(User).where(
+                User.role.in_(MANAGEMENT_ROLES),
+                User.status == UserStatus.active,
+            )
+        ).all()
+    )
+
+
+def _notify_new_assignees(db: Session, task: Task, author_id: int, ids: list[int]) -> None:
     text = (
         f"Вам назначена задача: «{task.title}».\n"
-        f"Проект: {task.project.name}. "
+        f"Проект: {task.project.name if task.project else '—'}. "
         f"Дедлайн: {task.deadline.isoformat() if task.deadline else 'не указан'}."
     )
-    for a in task.assignees:
-        if a.id == task.creator_id:
-            continue
-        from ..models import NotificationType
-        notify_user(db, a, NotificationType.task_assigned, text, task.id,
-                    email_subject="CRM: новая задача")
+    notify_users(
+        db,
+        [a for a in task.assignees if a.id in ids],
+        NotificationType.task_assigned,
+        text,
+        task.id,
+        email_subject="CRM: новая задача",
+        exclude_user_ids=[author_id],
+    )
 
+
+def _notify_change(db: Session, task: Task, author: User, changes: list[str]) -> None:
+    """Одно уведомление об изменениях: исполнители + создатель + руководство."""
+    if not changes:
+        return
+    recipients: list[User] = list(task.assignees)
+    if task.creator:
+        recipients.append(task.creator)
+    recipients.extend(_management_users(db))
+
+    text = (
+        f"Задача «{task.title}» изменена ({author.full_name}): "
+        + "; ".join(changes)
+        + "."
+    )
+    notify_users(
+        db,
+        recipients,
+        NotificationType.task_changed,
+        text,
+        task.id,
+        email_subject="CRM: задача изменена",
+        exclude_user_ids=[author.id],
+    )
+
+
+# ---------------------------------------------------------------------------
+# Создание / изменение / удаление
+# ---------------------------------------------------------------------------
 
 @router.post("", response_model=TaskDetail, status_code=201)
 def create_task(
@@ -148,17 +285,30 @@ def create_task(
         description=data.description,
         stages=data.stages,
         tag=data.tag,
-        status=data.status,
+        status=TaskStatus.assigned,  # новая задача сразу «Назначено»
         deadline=data.deadline,
         initiator_comment=data.initiator_comment,
+        recurrence=data.recurrence,
+        recurrence_days=data.recurrence_days,
     )
     task.assignees = _resolve_assignees(db, data.assignee_ids)
     db.add(task)
+    db.flush()
+
+    if task.recurrence != Recurrence.none:
+        task.series_id = task.id
+        task.recurrence_active = True
+        task.next_run_date = first_next_run(task)
+    else:
+        task.recurrence_active = False
+        task.next_run_date = None
+
     db.commit()
     db.refresh(task)
-    _notify_assignees_new(db, task)
+
+    _notify_new_assignees(db, task, user.id, [a.id for a in task.assignees])
     db.refresh(task)
-    return task_detail_dict(task)
+    return task_detail_dict(task, user)
 
 
 @router.patch("/{task_id}", response_model=TaskDetail)
@@ -172,15 +322,25 @@ def update_task(
     if not task:
         raise HTTPException(status_code=404, detail="Задача не найдена")
 
-    # Редактировать может создатель, любой ответственный или начальник/админ
+    # Редактировать может создатель, любой ответственный или руководство
     if not can_edit(task, user):
         raise HTTPException(status_code=403, detail="Недостаточно прав для изменения задачи")
 
     fields = data.model_dump(exclude_unset=True)
     assignee_ids = fields.pop("assignee_ids", None)
+    rec_active = fields.pop("recurrence_active", None)
 
-    old_status = task.status
-    old_deadline = task.deadline
+    # ---- запоминаем прежние значения для уведомления ----
+    old = {
+        "title": task.title,
+        "description": task.description,
+        "stages": task.stages,
+        "tag": task.tag,
+        "status": task.status,
+        "deadline": task.deadline,
+        "recurrence": task.recurrence,
+        "recurrence_days": task.recurrence_days,
+    }
     old_assignee_ids = {a.id for a in task.assignees}
 
     for key, value in fields.items():
@@ -189,35 +349,88 @@ def update_task(
     if assignee_ids is not None:
         task.assignees = _resolve_assignees(db, assignee_ids)
 
-    # Отметка завершения
-    if task.status == TaskStatus.done and old_status != TaskStatus.done:
+    # ---- завершение ----
+    if task.status == TaskStatus.done and old["status"] != TaskStatus.done:
         task.completed_at = now_msk()
     if task.status != TaskStatus.done:
         task.completed_at = None
 
     # Если дедлайн сдвинули — сбросим метку уведомления, чтобы пересчитать
-    if "deadline" in fields and task.deadline != old_deadline:
+    if "deadline" in fields and task.deadline != old["deadline"]:
         task.last_notified_day = None
+
+    # ---- повторение ----
+    if task.recurrence == Recurrence.none:
+        task.recurrence_active = False
+        task.next_run_date = None
+        task.series_id = None
+    else:
+        task.series_id = task.series_id or task.id
+        rec_touched = any(k in fields for k in ("recurrence", "recurrence_days", "deadline"))
+        if rec_active is False:
+            task.recurrence_active = False
+            task.next_run_date = None
+        elif rec_active is True or rec_touched or task.next_run_date is None:
+            task.recurrence_active = True
+            task.next_run_date = first_next_run(task)
 
     db.commit()
     db.refresh(task)
 
-    # Уведомить новых ответственных (если список изменился)
+    # ---- уведомления ----
+    changes: list[str] = []
+    if "title" in fields and task.title != old["title"]:
+        changes.append("изменено название")
+    if "description" in fields and task.description != old["description"]:
+        changes.append("изменена задача")
+    if "stages" in fields and task.stages != old["stages"]:
+        changes.append("изменена реализация задачи")
+    if "initiator_comment" in fields:
+        changes.append("изменён комментарий инициатора")
+    if "tag" in fields and task.tag != old["tag"]:
+        changes.append(
+            f"тег: {TAG_LABELS_RU.get(old['tag'], old['tag'])} → {TAG_LABELS_RU.get(task.tag, task.tag)}"
+        )
+    if "status" in fields and task.status != old["status"]:
+        changes.append(
+            f"статус: {STATUS_LABELS_RU.get(old['status'], old['status'])} → "
+            f"{STATUS_LABELS_RU.get(task.status, task.status)}"
+        )
+    if "deadline" in fields and task.deadline != old["deadline"]:
+        old_dl = old["deadline"].isoformat() if old["deadline"] else "не указан"
+        new_dl = task.deadline.isoformat() if task.deadline else "не указан"
+        changes.append(f"дедлайн: {old_dl} → {new_dl}")
     if assignee_ids is not None:
-        added = [a for a in task.assignees if a.id not in old_assignee_ids and a.id != user.id]
+        new_ids = {a.id for a in task.assignees}
+        added = [a.full_name for a in task.assignees if a.id not in old_assignee_ids]
+        removed_names = [u.full_name for u in db.scalars(
+            select(User).where(User.id.in_(old_assignee_ids - new_ids))
+        ).all()] if old_assignee_ids - new_ids else []
         if added:
-            text = (
-                f"Вам назначена задача: «{task.title}».\n"
-                f"Проект: {task.project.name}. "
-                f"Дедлайн: {task.deadline.isoformat() if task.deadline else 'не указан'}."
-            )
-            from ..models import NotificationType
+            changes.append("добавлены исполнители: " + ", ".join(added))
+        if removed_names:
+            changes.append("убраны исполнители: " + ", ".join(removed_names))
+    if any(k in fields for k in ("recurrence", "recurrence_days")) or rec_active is not None:
+        if task.recurrence == Recurrence.none:
+            changes.append("повторение отключено")
+        elif task.recurrence_active:
+            period = RECURRENCE_LABELS_RU.get(task.recurrence, task.recurrence)
+            if task.recurrence == Recurrence.interval:
+                period = f"каждые {task.recurrence_days} дн."
+            when = task.next_run_date.isoformat() if task.next_run_date else "—"
+            changes.append(f"повторение: {period}, следующая {when}")
+        else:
+            changes.append("повторение остановлено")
 
-            for a in added:
-                notify_user(db, a, NotificationType.task_assigned, text, task.id,
-                            email_subject="CRM: новая задача")
+    _notify_change(db, task, user, changes)
 
-    return task_detail_dict(task)
+    # новые исполнители получают отдельное «вам назначена задача»
+    if assignee_ids is not None:
+        added_ids = [a.id for a in task.assignees if a.id not in old_assignee_ids]
+        if added_ids:
+            _notify_new_assignees(db, task, user.id, added_ids)
+
+    return task_detail_dict(task, user)
 
 
 @router.delete("/{task_id}", status_code=204)
@@ -226,7 +439,7 @@ def delete_task(task_id: int, db: Session = Depends(get_db), user: User = Depend
     if not task:
         raise HTTPException(status_code=404, detail="Задача не найдена")
     if not can_delete(task, user):
-        raise HTTPException(status_code=403, detail="Удалить задачу может только создатель или начальник")
+        raise HTTPException(status_code=403, detail="Удалить задачу может только создатель или руководство")
     # удалить файлы с диска
     for att in task.attachments:
         try:
@@ -251,12 +464,17 @@ def add_comment(
     if not can_comment(task, user):
         raise HTTPException(
             status_code=403,
-            detail="Комментировать могут только ответственные, создатель или начальник",
+            detail="Комментировать могут только ответственные, создатель или руководство",
         )
     comment = Comment(task_id=task_id, author_id=user.id, text=data.text)
     db.add(comment)
     db.commit()
     db.refresh(comment)
+
+    _notify_change(
+        db, task, user,
+        [f"добавлен комментарий: {(data.text[:120] + '…') if len(data.text) > 120 else data.text}"],
+    )
     return comment
 
 
@@ -291,7 +509,9 @@ def upload_attachment(
     db.add(att)
     db.commit()
     db.refresh(task)
-    return task_detail_dict(task)
+
+    _notify_change(db, task, user, [f"добавлен документ: {att.filename}"])
+    return task_detail_dict(task, user)
 
 
 @router.get("/attachments/{attachment_id}/download")

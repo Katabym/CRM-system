@@ -84,10 +84,42 @@ const U = {
     return `<span class="tag ${tag}"><span class="dot"></span>${U.tagLabel(tag)}</span>`;
   },
   statusLabel(s) {
-    return { unassigned: "Не назначена", in_progress: "В работе", done: "Завершена" }[s] || s;
+    return { assigned: "Назначено", in_progress: "В работе", done: "Завершена" }[s] || s;
   },
   statusHtml(s) {
     return `<span class="status ${s}">${U.statusLabel(s)}</span>`;
+  },
+  statusOptions() {
+    return [
+      { value: "assigned", label: "Назначено" },
+      { value: "in_progress", label: "В работе" },
+      { value: "done", label: "Завершена" },
+    ];
+  },
+  tagOptions() {
+    return [
+      { value: "urgent", label: "Срочная" },
+      { value: "normal", label: "Обычная" },
+      { value: "regular", label: "Регулярная" },
+    ];
+  },
+  // Готовые варианты фильтра по дедлайну
+  deadlineOptions() {
+    return [
+      { value: "overdue", label: "Просрочено" },
+      { value: "today", label: "Сегодня" },
+      { value: "tomorrow", label: "Завтра" },
+      { value: "week", label: "На этой неделе" },
+      { value: "month", label: "В этом месяце" },
+      { value: "none", label: "Без срока" },
+    ];
+  },
+  recurrenceLabel(r, days) {
+    if (!r || r === "none") return "";
+    if (r === "weekly") return "еженедельно";
+    if (r === "monthly") return "ежемесячно";
+    if (r === "interval") return `каждые ${days || "?"} дн.`;
+    return r;
   },
   roleLabel(r) {
     return {

@@ -80,6 +80,20 @@ def check_deadlines() -> None:
         db.close()
 
 
+def create_recurring_copies() -> None:
+    """Создать копии регулярных задач, у которых наступил срок."""
+    from .services.recurrence import create_due_copies
+
+    db = SessionLocal()
+    try:
+        create_due_copies(db)
+    except Exception as exc:  # noqa: BLE001
+        logger.error("Ошибка создания копий регулярных задач: %s", exc)
+        db.rollback()
+    finally:
+        db.close()
+
+
 def start_scheduler() -> None:
     if scheduler.running:
         return
@@ -87,8 +101,11 @@ def start_scheduler() -> None:
     scheduler.add_job(check_deadlines, "cron", hour=9, minute=0, id="deadline_check")
     # однократный прогон при старте
     scheduler.add_job(check_deadlines, "date", id="deadline_check_startup")
+    # регулярные задачи: раз в день в 00:05 и один раз при старте
+    scheduler.add_job(create_recurring_copies, "cron", hour=0, minute=5, id="recurring_copies")
+    scheduler.add_job(create_recurring_copies, "date", id="recurring_copies_startup")
     scheduler.start()
-    logger.info("Планировщик дедлайнов запущен")
+    logger.info("Планировщик задач запущен")
 
 
 def shutdown_scheduler() -> None:

@@ -36,7 +36,7 @@ def stats(db: Session = Depends(get_db), user: User = Depends(get_current_user))
         s = _scope_filter(select(func.count(func.distinct(Task.id))), user).where(Task.status == status)
         return db.scalar(s) or 0
 
-    unassigned = count_by_status(TaskStatus.unassigned)
+    assigned = count_by_status(TaskStatus.assigned)
     in_progress = count_by_status(TaskStatus.in_progress)
     done = count_by_status(TaskStatus.done)
 
@@ -73,7 +73,7 @@ def stats(db: Session = Depends(get_db), user: User = Depends(get_current_user))
 
     return StatsOut(
         total=total,
-        unassigned=unassigned,
+        assigned=assigned,
         in_progress=in_progress,
         done=done,
         done_this_month=done_this_month,
