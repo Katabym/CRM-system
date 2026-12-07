@@ -67,11 +67,34 @@ def chat(messages: list[dict], temperature: float = 0.2, max_tokens: int = 1500)
         raise LLMError(f"Нет связи с моделью: {exc}") from exc
 
     if resp.status_code != 200:
-        logger.error("Модель вернула %s: %s", resp.status_code, resp.text[:300])
-        raise LLMError(f"Модель вернула ошибку {resp.status_code}")
+        logger.error("Модель вернула %s: %s", resp.status_code, resp.text[:500])
+        detail = ""
+        try:
+            err = resp.json().get("error") or {}
+            detail = str(err.get("message") or "")
+        except Exception:  # noqa: BLE001
+            detail = (resp.text or "")[:200]
+        raise LLMError(
+            f"Модель вернула ошибку {resp.status_code}" + (f": {detail}" if detail else "")
+        )
 
     try:
         data = resp.json()
-        return data["choices"][0]["message"]["content"] or ""
+        choice = data["choices"][0]
+        message = choice.get("message") or {}
+        content = message.get("content")
+        if isinstance(content, list):  # некоторые провайдеры отдают части
+            content = "".join(
+                p.get("text", "") for p in content if isinstance(p, dict)
+            )
+        content = (content or "").strip()
+        if not content:
+            if choice.get("finish_reason") == "length":
+                raise LLMError(
+                    "Модель израсходовала весь лимит токенов на рассуждения и не дала "
+                    "ответ. Увеличьте LLM_MAX_TOKENS."
+                )
+            raise LLMError("Модель вернула пустой ответ")
+        return content
     except (KeyError, IndexError, ValueError) as exc:
         raise LLMError("Неожиданный ответ модели") from exc

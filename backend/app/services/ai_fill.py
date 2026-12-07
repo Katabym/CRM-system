@@ -176,7 +176,7 @@ def fill_missing_values(
                 {"role": "user", "content": user},
             ],
             temperature=0.0,
-            max_tokens=800,
+            max_tokens=1500,
         )
     except (llm.LLMError, llm.LLMNotConfigured) as exc:
         logger.warning("ИИ недоступен: %s", exc)

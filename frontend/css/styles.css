@@ -504,8 +504,26 @@ table.data tbody tr:last-child td { border-bottom: none; }
 .agent-msg.assistant .agent-text {
   background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 10px;
 }
-.agent-input { display: flex; gap: 10px; align-items: flex-end; padding: 12px 16px; border-top: 1px solid var(--border); }
+.agent-foot {
+  border-top: 1px solid var(--border); padding: 10px 16px 12px;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.agent-input { display: flex; gap: 10px; align-items: flex-end; }
 .agent-input textarea { flex: 1; resize: vertical; font-family: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.agent-clip { line-height: 1; padding: 8px 10px; }
+.agent-hint { font-size: 11px; line-height: 1.35; }
+.agent-attach-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.agent-attachments { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.agent-chip {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
+  background: var(--green-light); color: var(--green-dark); border: 1px solid var(--green);
+  border-radius: 999px; padding: 3px 10px; font-size: 12px;
+}
+.agent-chip-size { color: var(--text-muted); font-size: 11px; }
+.agent-chip-x { cursor: pointer; opacity: .7; font-weight: 700; padding: 0 2px; }
+.agent-chip-x:hover { opacity: 1; }
+.agent-chip-skip { background: var(--red-light); border-color: var(--red); color: var(--red); }
+.agent-card.agent-drop { outline: 2px dashed var(--green); outline-offset: -6px; }
 .emp-task-row .left { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .mark-done { color: var(--green); font-weight: 700; }
 .mark-progress { color: var(--blue); font-weight: 700; }

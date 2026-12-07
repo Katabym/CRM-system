@@ -55,13 +55,21 @@ class Settings(BaseSettings):
     max_upload_mb: int = 20
 
     # ---- ИИ (OpenAI-совместимый API) ----
-    llm_base_url: str = ""        # например https://api.openai.com/v1
+    # Значения задаются в backend/.env (файл не попадает в git).
+    llm_base_url: str = ""        # например https://polza.ai/api/v1
     llm_api_key: str = ""
     llm_model: str = ""
     llm_timeout: int = 60
     llm_proxy: str = ""           # socks5://127.0.0.1:10808 при необходимости
     llm_max_doc_chars: int = 60000
+    # Максимум токенов ответа в чате «Агент». Reasoning-модели тратят часть
+    # лимита на рассуждения, поэтому значение должно быть с запасом.
+    llm_max_tokens: int = 2500
     agent_rate_limit: int = 20    # запросов в минуту на пользователя
+
+    # ---- Вложения в чате «Агент» ----
+    chat_attach_max_mb: int = 10       # максимальный размер одного файла
+    chat_attach_total_mb: int = 15     # суммарный размер бинарных вложений в запросе
 
     @property
     def data_path(self) -> Path:
