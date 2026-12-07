@@ -62,6 +62,7 @@
       position: document.getElementById("regPosition").value.trim(),
       birth_date: document.getElementById("regBirth").value || null,
       email: document.getElementById("regEmail").value.trim(),
+      phone: document.getElementById("regPhone").value.trim() || null,
       password: document.getElementById("regPassword").value,
     };
     try {

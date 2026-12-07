@@ -15,6 +15,7 @@ class RegisterIn(BaseModel):
     birth_date: date | None = None
     email: EmailStr
     password: str = Field(min_length=4, max_length=128)
+    phone: str | None = None
 
 
 class LoginIn(BaseModel):
@@ -45,6 +46,7 @@ class UserOut(BaseModel):
     role: Role
     status: UserStatus
     telegram_chat_id: str | None = None
+    phone: str | None = None
     created_at: datetime
 
 
@@ -59,11 +61,22 @@ class UserCreateByAdmin(BaseModel):
     birth_date: date | None = None
     email: EmailStr
     password: str = Field(min_length=4, max_length=128)
+    phone: str | None = None
     role: Role = Role.worker
 
 
 class RoleUpdate(BaseModel):
     role: Role
+
+
+class UserUpdate(BaseModel):
+    """Изменение профиля сотрудника (руководство)."""
+
+    full_name: str | None = None
+    position: str | None = None
+    birth_date: date | None = None
+    phone: str | None = None
+    email: EmailStr | None = None
 
 
 # ---------- Projects ----------

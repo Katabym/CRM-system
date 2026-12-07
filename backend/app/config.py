@@ -45,6 +45,15 @@ class Settings(BaseSettings):
     # Пусто — без прокси (нужен прямой доступ к Telegram).
     telegram_proxy: str = ""
 
+    # ---- SMS (заготовка, по умолчанию пишет в лог) ----
+    sms_provider: str = "log"          # log | smsru | smsc (реальный пока не реализован)
+    sms_api_key: str = ""
+    sms_sender: str = ""
+    sms_notify_employees: int = 0      # 1 — дублировать уведомления сотрудникам по SMS
+
+    # ---- Загрузка файлов ----
+    max_upload_mb: int = 20
+
     @property
     def data_path(self) -> Path:
         raw = Path(self.data_dir)

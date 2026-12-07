@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from ..deps import is_boss_or_admin
+from ..deps import is_management
 from ..models import Task, User
 from ..timeutil import today_msk
 
@@ -21,23 +21,23 @@ def is_assignee_or_creator(task: Task, user: User) -> bool:
 
 
 def can_comment(task: Task, user: User) -> bool:
-    # Начальник/админ — всегда; остальные — только ответственные/создатель
-    if is_boss_or_admin(user):
+    # Руководство — всегда; остальные — только ответственные/создатель
+    if is_management(user):
         return True
     return is_assignee_or_creator(task, user)
 
 
 def can_edit(task: Task, user: User) -> bool:
-    # Изменять статус/тег/ответственных/вложения: начальник/админ — любые,
-    # остальные — только создатель или ответственный за задачу.
-    if is_boss_or_admin(user):
+    # Изменять задачу (в т.ч. статус/тег/ответственных/реализацию/вложения):
+    # руководство — любые, остальные — только создатель или ответственный.
+    if is_management(user):
         return True
     return is_assignee_or_creator(task, user)
 
 
 def can_delete(task: Task, user: User) -> bool:
-    # Начальник/админ — любые; остальные — только свои созданные
-    if is_boss_or_admin(user):
+    # Руководство — любые; остальные — только свои созданные
+    if is_management(user):
         return True
     return task.creator_id == user.id
 

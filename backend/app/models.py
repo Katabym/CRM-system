@@ -13,7 +13,6 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
-    UniqueConstraint,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -23,9 +22,32 @@ from .timeutil import now_msk
 
 
 class Role(str, enum.Enum):
-    worker = "worker"
-    boss = "boss"
-    admin = "admin"
+    worker = "worker"        # Работник
+    lawyer = "lawyer"        # Юрист (как работник)
+    accountant = "accountant"  # Бухгалтер (как работник)
+    boss = "boss"            # Руководитель
+    manager = "manager"      # Управляющий (шире руководителя по функциям, см. deps)
+    admin = "admin"          # Админ
+
+
+# Группы ролей. Сравнение ролей идёт по этим наборам, а не по «уровням».
+ROLE_LABELS_RU: dict[Role, str] = {
+    Role.worker: "Работник",
+    Role.lawyer: "Юрист",
+    Role.accountant: "Бухгалтер",
+    Role.boss: "Руководитель",
+    Role.manager: "Управляющий",
+    Role.admin: "Админ",
+}
+
+# Руководство: видит все задачи, сотрудников, выгрузку и статистику.
+MANAGEMENT_ROLES: frozenset[Role] = frozenset({Role.boss, Role.manager, Role.admin})
+# Администрирование: роли, импорт, создание сотрудников.
+ADMIN_ROLES: frozenset[Role] = frozenset({Role.admin})
+# Кто может удалять справочники (контрагенты, документы, шаблоны): все, кроме работника.
+REFERENCE_DELETE_ROLES: frozenset[Role] = frozenset(
+    {Role.lawyer, Role.accountant, Role.boss, Role.manager, Role.admin}
+)
 
 
 class UserStatus(str, enum.Enum):
@@ -49,6 +71,10 @@ class TaskTag(str, enum.Enum):
 class NotificationType(str, enum.Enum):
     deadline_soon = "deadline_soon"
     overdue = "overdue"
+    task_assigned = "task_assigned"    # вам назначили задачу
+    task_changed = "task_changed"      # задача изменена
+    mailing_result = "mailing_result"  # результат рассылки
+    ai_missing_data = "ai_missing_data"  # ИИ не смог заполнить поля письма
 
 
 # Связь многие-ко-многим: ответственные за задачу
@@ -71,6 +97,7 @@ class User(Base):
     status: Mapped[UserStatus] = mapped_column(Enum(UserStatus), default=UserStatus.pending)
     telegram_chat_id: Mapped[str | None] = mapped_column(String(50), nullable=True)
     telegram_link_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    phone: Mapped[str | None] = mapped_column(String(40), nullable=True)  # для SMS
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now_msk)
 
     created_tasks: Mapped[list["Task"]] = relationship(
@@ -158,10 +185,10 @@ class Notification(Base):
     is_read: Mapped[bool] = mapped_column(Boolean, default=False)
     sent_email: Mapped[bool] = mapped_column(Boolean, default=False)
     sent_telegram: Mapped[bool] = mapped_column(Boolean, default=False)
+    sent_sms: Mapped[bool] = mapped_column(Boolean, default=False)
 
-    __table_args__ = (
-        UniqueConstraint("user_id", "task_id", "type", "message", name="uq_notif_dedup"),
-    )
+    # Уникального индекса больше нет: уведомления об изменениях задачи могут
+    # совпадать по тексту. Защита от дублей дедлайновых напоминаний — в notifier.
 
 
 class ExportRecord(Base):

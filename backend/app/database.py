@@ -30,7 +30,13 @@ def get_db() -> Generator[Session, None, None]:
 
 
 def init_db() -> None:
-    """Создать таблицы, если их ещё нет."""
+    """Создать таблицы, если их ещё нет, и применить миграции схемы."""
     from . import models  # noqa: F401  (регистрация моделей)
 
+    had_db = settings.db_path.exists() and settings.db_path.stat().st_size > 0
     Base.metadata.create_all(bind=engine)
+
+    from .migrations import run_migrations
+
+    # Резервная копия нужна только для уже существующей БД
+    run_migrations(engine, make_backup=had_db)

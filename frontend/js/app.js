@@ -1,12 +1,14 @@
 // Каркас панели: боковое меню, навигация, шапка
 const App = (function () {
-  const LEVEL = { worker: 1, boss: 2, admin: 3 };
+  // Группы ролей (см. backend/app/models.py)
+  const MANAGEMENT = ["boss", "manager", "admin"];
+  const ADMINS = ["admin"];
   let state = { view: "tasks", projectId: null };
   let projects = [];
 
   function me() { return currentUser(); }
-  function isBoss() { return LEVEL[me().role] >= 2; }
-  function isAdmin() { return LEVEL[me().role] >= 3; }
+  function isBoss() { return MANAGEMENT.includes(me().role); }
+  function isAdmin() { return ADMINS.includes(me().role); }
 
   function navItem(id, label, icon, extraClass) {
     return `<div class="nav-item ${extraClass || ""}" data-nav="${id}">${icon ? `<span>${icon}</span>` : ""}<span>${label}</span></div>`;
@@ -202,12 +204,11 @@ const App = (function () {
       // загрузим полный список пользователей (активных как минимум)
       for (const u of users) {
         const tr = document.createElement("tr");
+        const opts = U.roleOptions()
+          .map((o) => `<option value="${o.value}"${o.value === u.role ? " selected" : ""}>${o.label}</option>`)
+          .join("");
         tr.innerHTML = `<td>${U.esc(u.full_name)}</td>
-          <td><select data-r="${u.id}">
-            <option value="worker">Работник</option>
-            <option value="boss">Начальник</option>
-            <option value="admin">Админ</option>
-          </select></td>
+          <td><select data-r="${u.id}">${opts}</select></td>
           <td><button class="btn btn-sm" data-save="${u.id}">Сохранить</button></td>`;
         tbody.appendChild(tr);
         tr.querySelector("[data-save]").addEventListener("click", async () => {

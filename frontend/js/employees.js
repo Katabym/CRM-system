@@ -158,13 +158,12 @@ const Employees = (function () {
         <div class="field"><label>Email *</label><input type="email" id="cuEmail" /></div>
       </div>
       <div class="grid-2">
+        <div class="field"><label>Телефон</label><input type="tel" id="cuPhone" placeholder="+7 900 000-00-00" /></div>
         <div class="field"><label>Пароль *</label><input type="password" id="cuPass" /></div>
-        <div class="field"><label>Роль</label><select id="cuRole">
-          <option value="worker" selected>Работник</option>
-          <option value="boss">Начальник</option>
-          <option value="admin">Админ</option>
-        </select></div>
       </div>
+      <div class="field"><label>Роль</label><select id="cuRole">
+        ${U.roleOptions().map((o) => `<option value="${o.value}"${o.value === "worker" ? " selected" : ""}>${o.label}</option>`).join("")}
+      </select></div>
     `;
     const handle = Modal.open({
       title: "Добавить сотрудника", bodyHtml: body, wide: true,
@@ -177,6 +176,7 @@ const Employees = (function () {
         position: handle.modal.querySelector("#cuPos").value.trim(),
         birth_date: handle.modal.querySelector("#cuBirth").value || null,
         email: handle.modal.querySelector("#cuEmail").value.trim(),
+        phone: handle.modal.querySelector("#cuPhone").value.trim() || null,
         password: handle.modal.querySelector("#cuPass").value,
         role: handle.modal.querySelector("#cuRole").value,
       };

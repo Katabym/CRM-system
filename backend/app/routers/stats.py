@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..deps import get_current_user, is_boss_or_admin
+from ..deps import get_current_user, is_management
 from ..models import Project, Task, TaskAssignee, TaskStatus, User
 from ..schemas import StatsOut
 from ..timeutil import today_msk
@@ -17,8 +17,8 @@ router = APIRouter(prefix="/api/stats", tags=["stats"])
 
 
 def _scope_filter(stmt, user: User):
-    """Работник видит только свои задачи; начальник/админ — все."""
-    if is_boss_or_admin(user):
+    """Работник видит только свои задачи; руководство — все."""
+    if is_management(user):
         return stmt
     assigned_ids = select(TaskAssignee.task_id).where(TaskAssignee.user_id == user.id)
     return stmt.where((Task.creator_id == user.id) | (Task.id.in_(assigned_ids)))

@@ -11,8 +11,8 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..database import get_db
-from ..deps import require_role
-from ..models import Project, Role, User
+from ..deps import require_admin
+from ..models import Project, User
 from ..services.xlsx_io import export_employees_to_xlsx, export_tasks_to_xlsx, import_tasks_from_xlsx
 
 router = APIRouter(prefix="/api/import", tags=["import"])
@@ -34,7 +34,7 @@ def _default_project(db: Session) -> Project:
 def import_tasks(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    user: User = Depends(require_role(Role.admin)),
+    user: User = Depends(require_admin),
 ):
     if not file.filename.lower().endswith((".xlsx", ".xlsm")):
         raise HTTPException(status_code=400, detail="Нужен файл .xlsx")
@@ -48,7 +48,7 @@ def import_tasks(
 
 
 @router.get("/tasks-export")
-def export_all_tasks(db: Session = Depends(get_db), user: User = Depends(require_role(Role.admin))):
+def export_all_tasks(db: Session = Depends(get_db), user: User = Depends(require_admin)):
     tasks = db.scalars(select(Project)).unique().all()  # noqa: F841
     from ..models import Task
     all_tasks = db.scalars(select(Task).order_by(Task.created_at)).unique().all()
@@ -59,7 +59,7 @@ def export_all_tasks(db: Session = Depends(get_db), user: User = Depends(require
 
 
 @router.get("/employees-export")
-def export_all_employees(db: Session = Depends(get_db), user: User = Depends(require_role(Role.admin))):
+def export_all_employees(db: Session = Depends(get_db), user: User = Depends(require_admin)):
     fname = f"employees_{uuid.uuid4().hex[:6]}.xlsx"
     path = settings.data_path / "exports" / fname
     export_employees_to_xlsx(db, path)

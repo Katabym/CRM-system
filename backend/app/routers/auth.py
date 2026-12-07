@@ -26,6 +26,7 @@ def register(data: RegisterIn, db: Session = Depends(get_db)):
         birth_date=data.birth_date,
         email=data.email,
         password_hash=hash_password(data.password),
+        phone=(data.phone or "").strip() or None,
         role=Role.worker,
         status=UserStatus.pending,  # ждёт подтверждения начальником/админом
     )

@@ -127,7 +127,7 @@ def _notify_assignees_new(db: Session, task: Task):
         if a.id == task.creator_id:
             continue
         from ..models import NotificationType
-        notify_user(db, a, NotificationType.deadline_soon, text, task.id,
+        notify_user(db, a, NotificationType.task_assigned, text, task.id,
                     email_subject="CRM: новая задача")
 
 
@@ -214,7 +214,7 @@ def update_task(
             from ..models import NotificationType
 
             for a in added:
-                notify_user(db, a, NotificationType.deadline_soon, text, task.id,
+                notify_user(db, a, NotificationType.task_assigned, text, task.id,
                             email_subject="CRM: новая задача")
 
     return task_detail_dict(task)

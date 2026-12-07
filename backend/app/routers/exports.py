@@ -11,8 +11,8 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..database import get_db
-from ..deps import require_role
-from ..models import ExportRecord, Role, Task, User
+from ..deps import require_management
+from ..models import ExportRecord, Task, User
 from ..schemas import ExportOut, PeriodIn
 from ..services.xlsx_io import export_tasks_to_xlsx
 from ..timeutil import today_msk
@@ -35,7 +35,7 @@ def _tasks_in_range(db: Session, date_from: date, date_to: date) -> list[Task]:
 
 
 @router.get("", response_model=list[ExportOut])
-def list_exports(db: Session = Depends(get_db), user: User = Depends(require_role(Role.boss))):
+def list_exports(db: Session = Depends(get_db), user: User = Depends(require_management)):
     return db.scalars(
         select(ExportRecord).order_by(ExportRecord.created_at.desc())
     ).all()
@@ -60,7 +60,7 @@ def _make_export(db: Session, user: User, date_from: date, date_to: date, kind: 
 
 
 @router.post("/current-month", response_model=ExportOut)
-def export_current_month(db: Session = Depends(get_db), user: User = Depends(require_role(Role.boss))):
+def export_current_month(db: Session = Depends(get_db), user: User = Depends(require_management)):
     today = today_msk()
     start = date(today.year, today.month, 1)
     return _make_export(db, user, start, today, "month")
@@ -70,7 +70,7 @@ def export_current_month(db: Session = Depends(get_db), user: User = Depends(req
 def export_period(
     data: PeriodIn,
     db: Session = Depends(get_db),
-    user: User = Depends(require_role(Role.boss)),
+    user: User = Depends(require_management),
 ):
     return _make_export(db, user, data.date_from, data.date_to, "period")
 
@@ -79,7 +79,7 @@ def export_period(
 def download_export(
     export_id: int,
     db: Session = Depends(get_db),
-    user: User = Depends(require_role(Role.boss)),
+    user: User = Depends(require_management),
 ):
     rec = db.get(ExportRecord, export_id)
     if not rec:

@@ -90,7 +90,25 @@ const U = {
     return `<span class="status ${s}">${U.statusLabel(s)}</span>`;
   },
   roleLabel(r) {
-    return { worker: "Работник", boss: "Начальник", admin: "Админ" }[r] || r;
+    return {
+      worker: "Работник",
+      lawyer: "Юрист",
+      accountant: "Бухгалтер",
+      boss: "Руководитель",
+      manager: "Управляющий",
+      admin: "Админ",
+    }[r] || r;
+  },
+  // Варианты для выпадающих списков ролей
+  roleOptions() {
+    return [
+      { value: "worker", label: "Работник" },
+      { value: "lawyer", label: "Юрист" },
+      { value: "accountant", label: "Бухгалтер" },
+      { value: "boss", label: "Руководитель" },
+      { value: "manager", label: "Управляющий" },
+      { value: "admin", label: "Админ" },
+    ];
   },
   daysLeftText(days) {
     if (days === null || days === undefined) return "Дедлайн не указан";

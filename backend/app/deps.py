@@ -1,4 +1,4 @@
-"""Зависимости FastAPI: текущий пользователь и проверка ролей."""
+"""Зависимости FastAPI: текущий пользователь и проверка прав."""
 from __future__ import annotations
 
 from fastapi import Depends, HTTPException, status
@@ -7,12 +7,16 @@ from sqlalchemy.orm import Session
 
 from .auth import decode_token
 from .database import get_db
-from .models import Role, User, UserStatus
+from .models import (
+    ADMIN_ROLES,
+    MANAGEMENT_ROLES,
+    REFERENCE_DELETE_ROLES,
+    Role,
+    User,
+    UserStatus,
+)
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
-
-# Иерархия ролей: admin > boss > worker
-ROLE_LEVEL = {Role.worker: 1, Role.boss: 2, Role.admin: 3}
 
 
 def get_current_user(
@@ -32,14 +36,52 @@ def get_current_user(
     return user
 
 
+# ---------------------------------------------------------------------------
+# Проверки по группам ролей (см. models.MANAGEMENT_ROLES / ADMIN_ROLES)
+# ---------------------------------------------------------------------------
+
+def is_management(user: User) -> bool:
+    """Руководство: Руководитель, Управляющий, Админ."""
+    return user.role in MANAGEMENT_ROLES
+
+
+def is_admin(user: User) -> bool:
+    """Админ: назначение ролей, импорт, создание сотрудников."""
+    return user.role in ADMIN_ROLES
+
+
+def can_delete_reference(user: User) -> bool:
+    """Удаление справочников: контрагенты, документы, шаблоны (все, кроме работника)."""
+    return user.role in REFERENCE_DELETE_ROLES
+
+
+def require_management(user: User = Depends(get_current_user)) -> User:
+    if not is_management(user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Недостаточно прав")
+    return user
+
+
+def require_admin(user: User = Depends(get_current_user)) -> User:
+    if not is_admin(user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Недостаточно прав")
+    return user
+
+
 def require_role(min_role: Role):
+    """Устаревшая проверка «не ниже роли». Оставлена для совместимости.
+
+    Новый код должен использовать require_management / require_admin.
+    """
     def checker(user: User = Depends(get_current_user)) -> User:
-        if ROLE_LEVEL[user.role] < ROLE_LEVEL[min_role]:
+        if min_role in ADMIN_ROLES and not is_admin(user):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Недостаточно прав")
+        if min_role in MANAGEMENT_ROLES and not is_management(user):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Недостаточно прав")
         return user
 
     return checker
 
 
+# Старое имя, использовалось в services/*.py
 def is_boss_or_admin(user: User) -> bool:
-    return ROLE_LEVEL[user.role] >= ROLE_LEVEL[Role.boss]
+    return is_management(user)

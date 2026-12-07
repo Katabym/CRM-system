@@ -6,8 +6,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..deps import get_current_user, require_role
-from ..models import Project, Role, User
+from ..deps import get_current_user, require_admin, require_management
+from ..models import Project, User
 from ..schemas import ProjectCreate, ProjectOut
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
@@ -25,7 +25,7 @@ def list_projects(db: Session = Depends(get_db), user: User = Depends(get_curren
 def create_project(
     data: ProjectCreate,
     db: Session = Depends(get_db),
-    user: User = Depends(require_role(Role.boss)),
+    user: User = Depends(require_management),
 ):
     exists = db.scalar(select(Project).where(Project.name == data.name))
     if exists:
@@ -41,7 +41,7 @@ def create_project(
 def delete_project(
     project_id: int,
     db: Session = Depends(get_db),
-    user: User = Depends(require_role(Role.admin)),
+    user: User = Depends(require_admin),
 ):
     project = db.get(Project, project_id)
     if not project:
