@@ -7,11 +7,14 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from .models import (
     ContractorStatus,
+    MessageStatus,
     NotificationType,
     Recurrence,
     Role,
+    TaskKind,
     TaskStatus,
     TaskTag,
+    TemplateChannel,
     UserStatus,
 )
 
@@ -318,6 +321,13 @@ class TaskDetail(TaskListItem):
     can_edit: bool = False
     can_comment: bool = False
     can_delete: bool = False
+    kind: TaskKind = TaskKind.normal
+    mailing_template_id: int | None = None
+    mailing_template_name: str | None = None
+    mailing_channel: str = ""
+    mailing_source: str = "contractors"
+    mailing_recipients: str = ""
+    mailing_vars: dict = {}
 
 
 class TaskCreate(BaseModel):
@@ -332,6 +342,12 @@ class TaskCreate(BaseModel):
     contractor_ids: list[int] = []
     recurrence: Recurrence = Recurrence.none
     recurrence_days: int | None = Field(default=None, ge=1, le=3650)
+    kind: TaskKind = TaskKind.normal
+    mailing_template_id: int | None = None
+    mailing_channel: str = ""
+    mailing_source: str = "contractors"
+    mailing_recipients: str = ""
+    mailing_vars: dict | None = None
 
 
 class TaskUpdate(BaseModel):
@@ -347,10 +363,66 @@ class TaskUpdate(BaseModel):
     recurrence: Recurrence | None = None
     recurrence_days: int | None = Field(default=None, ge=1, le=3650)
     recurrence_active: bool | None = None
+    kind: TaskKind | None = None
+    mailing_template_id: int | None = None
+    mailing_channel: str | None = None
+    mailing_source: str | None = None
+    mailing_recipients: str | None = None
+    mailing_vars: dict | None = None
 
 
 class CommentCreate(BaseModel):
     text: str = Field(min_length=1)
+
+
+# ---------- Шаблоны писем ----------
+class TemplateOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    name: str
+    channel: TemplateChannel
+    subject: str = ""
+    body: str = ""
+    updated_at: datetime
+    used_in_tasks: int = 0
+
+
+class TemplateCreate(BaseModel):
+    name: str = Field(min_length=1)
+    channel: TemplateChannel = TemplateChannel.email
+    subject: str = ""
+    body: str = ""
+
+
+class TemplateUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1)
+    channel: TemplateChannel | None = None
+    subject: str | None = None
+    body: str | None = None
+
+
+# ---------- Журнал писем ----------
+class MessageOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    task_id: int | None = None
+    template_id: int | None = None
+    channel: str = ""
+    recipient: str = ""
+    contractor_id: int | None = None
+    subject: str = ""
+    body: str = ""
+    status: MessageStatus = MessageStatus.logged
+    error: str = ""
+    sent_by: int | None = None
+    created_at: datetime
+
+
+class MessagePage(BaseModel):
+    items: list[MessageOut]
+    total: int
+    page: int
+    size: int
 
 
 # ---------- Notifications ----------

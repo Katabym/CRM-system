@@ -117,8 +117,17 @@ const TaskModal = (function () {
         </div>
         <div class="tag-preview-list" id="eContractorChips"></div>
       </div>
+      <div class="field"><label>Тип задачи</label>
+        <select id="eKind">
+          <option value="normal" ${(task.kind || "normal") === "normal" ? "selected" : ""}>Обычная задача</option>
+          <option value="mailing" ${task.kind === "mailing" ? "selected" : ""}>Рассылка писем / сообщений</option>
+        </select>
+      </div>
+      <div id="eMail" class="${task.kind === "mailing" ? "" : "hidden"}"></div>
       <div class="edit-actions">
         ${recActive ? `<button class="btn btn-outline btn-sm" id="stopRecBtn">Остановить повторение</button>` : ""}
+        ${task.kind === "mailing" ? `<button class="btn btn-outline btn-sm" id="prevMailBtn">Предпросмотр</button>
+          <button class="btn btn-warm btn-sm" id="sendMailBtn">Отправить сейчас</button>` : ""}
         <div class="spacer"></div>
         <button class="btn btn-sm" id="saveEditBtn">Сохранить изменения</button>
       </div>
@@ -139,6 +148,15 @@ const TaskModal = (function () {
       <div class="detail-row"><div class="k">Поставил задачу</div><div class="v">${U.esc(task.creator.full_name)}, ${U.fmtDate(task.created_at)}</div></div>
       <div class="detail-row"><div class="k">Ответственные</div><div class="v" id="curAssignees">${assigneesHtml}</div></div>
       <div class="detail-row"><div class="k">Контрагенты</div><div class="v" id="curContractors">${contractorsHtml}</div></div>
+      ${
+        task.kind === "mailing"
+          ? `<div class="detail-row"><div class="k">Рассылка</div><div class="v">
+               шаблон: ${U.esc(task.mailing_template_name || "—")} ·
+               канал: ${U.esc({ email: "Почта", telegram: "Telegram", sms: "SMS" }[task.mailing_channel] || "как в шаблоне")} ·
+               получатели: ${task.mailing_source === "manual" ? "вручную" : "контрагенты задачи"}
+             </div></div>`
+          : ""
+      }
       <div class="detail-row"><div class="k">Дата постановки</div><div class="v">${U.fmtDate(task.created_at)}</div></div>
       <div class="detail-row"><div class="k">Дедлайн</div><div class="v ${deadlineCls}">${U.fmtDate(task.deadline)} — ${U.daysLeftText(task.days_left)}</div></div>
       ${recurrenceRow}
@@ -316,6 +334,26 @@ const TaskModal = (function () {
       cInput.addEventListener("input", () => { clearTimeout(cTmr2); cTmr2 = setTimeout(showCAc, 250); });
       cInput.addEventListener("focus", showCAc);
 
+      // ---- рассылка в форме редактирования ----
+      let mailFields = null;
+      const kindSelE = handle.modal.querySelector("#eKind");
+      const mailHostE = handle.modal.querySelector("#eMail");
+      async function syncKindE() {
+        const isMail = kindSelE.value === "mailing";
+        mailHostE.classList.toggle("hidden", !isMail);
+        if (isMail && !mailFields) {
+          mailFields = await MailFields.mount(mailHostE, {
+            template_id: task.mailing_template_id,
+            channel: task.mailing_channel,
+            source: task.mailing_source,
+            recipients: task.mailing_recipients,
+            vars: task.mailing_vars,
+          });
+        }
+      }
+      kindSelE.addEventListener("change", syncKindE);
+      if (task.kind === "mailing") await syncKindE();
+
       handle.modal.querySelector("#saveEditBtn").addEventListener("click", async () => {
         try {
           const rec = recSel.value;
@@ -332,6 +370,10 @@ const TaskModal = (function () {
             recurrence_days: rec === "interval" ? Number(handle.modal.querySelector("#eRecDays").value) || null : null,
           };
           if (!payload.title) { U.toast("Название задачи не может быть пустым", true); return; }
+          payload.kind = kindSelE.value;
+          if (kindSelE.value === "mailing" && mailFields) {
+            Object.assign(payload, mailFields.values());
+          }
           await API.patch("/api/tasks/" + taskId, payload);
           U.toast("Изменения сохранены");
           window.dispatchEvent(new Event("tasks-changed"));
@@ -353,6 +395,50 @@ const TaskModal = (function () {
           } catch (e) {
             U.toast(e.message, true);
           }
+        });
+      }
+
+      // ---- предпросмотр и отправка рассылки ----
+      const prevMailBtn = handle.modal.querySelector("#prevMailBtn");
+      if (prevMailBtn) {
+        prevMailBtn.addEventListener("click", async () => {
+          try {
+            const r = await API.post(`/api/tasks/${taskId}/preview`);
+            const missing = (r.missing || []).length
+              ? `<div class="detail-row"><div class="k">Не найдено</div><div class="v" style="color:var(--red)">${U.esc(r.missing.join(", "))}</div></div>`
+              : "";
+            const h = Modal.open({
+              title: "Предпросмотр письма",
+              bodyHtml: `
+                <div class="detail-row"><div class="k">Получатель</div><div class="v">${U.esc(r.recipient || "—")}</div></div>
+                <div class="detail-row"><div class="k">Канал</div><div class="v">${U.esc(r.channel)}</div></div>
+                <div class="detail-row"><div class="k">Всего получателей</div><div class="v">${r.recipients_total}</div></div>
+                ${missing}
+                <div class="section-title">Тема</div><div>${U.esc(r.subject || "—")}</div>
+                <div class="section-title">Текст</div>
+                <div class="letter-body">${U.esc(r.body || "").replace(/\n/g, "<br>")}</div>`,
+              wide: true,
+              footerHtml: `<button class="btn btn-outline" data-close>Закрыть</button>`,
+            });
+            h.modal.querySelector("[data-close]").addEventListener("click", () => h.close());
+          } catch (e) { U.toast(e.message, true); }
+        });
+      }
+
+      const sendMailBtn = handle.modal.querySelector("#sendMailBtn");
+      if (sendMailBtn) {
+        sendMailBtn.addEventListener("click", async () => {
+          if (!confirm("Отправить письма сейчас? Уже отправленным получателям повторно не уйдёт.")) return;
+          try {
+            const r = await API.post(`/api/tasks/${taskId}/send`);
+            const res = r.result || {};
+            let msg = `Отправлено: ${res.sent || 0}, ошибок: ${res.failed || 0}`;
+            if ((res.problems || []).length) msg += "\n" + res.problems.slice(0, 5).join("\n");
+            if (res.error) msg = res.error;
+            U.toast(msg, !res.ok);
+            window.dispatchEvent(new Event("tasks-changed"));
+            reopen();
+          } catch (e) { U.toast(e.message, true); }
         });
       }
 

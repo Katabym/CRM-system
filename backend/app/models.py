@@ -78,6 +78,24 @@ class Recurrence(str, enum.Enum):
     interval = "interval"  # каждые N дней
 
 
+class TaskKind(str, enum.Enum):
+    normal = "normal"    # обычная задача
+    mailing = "mailing"  # задача-рассылка
+
+
+class TemplateChannel(str, enum.Enum):
+    email = "email"
+    telegram = "telegram"
+    sms = "sms"
+
+
+class MessageStatus(str, enum.Enum):
+    sent = "sent"
+    logged = "logged"
+    error = "error"
+    missing_data = "missing_data"
+
+
 STATUS_LABELS_RU: dict[TaskStatus, str] = {
     TaskStatus.assigned: "Назначено",
     TaskStatus.in_progress: "В работе",
@@ -168,6 +186,16 @@ class Task(Base):
     series_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     next_run_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     recurrence_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+    # ---- Рассылки ----
+    kind: Mapped[TaskKind] = mapped_column(Enum(TaskKind), default=TaskKind.normal)
+    mailing_template_id: Mapped[int | None] = mapped_column(
+        ForeignKey("message_templates.id"), nullable=True
+    )
+    mailing_channel: Mapped[str] = mapped_column(String(20), default="")     # email|telegram|sms
+    mailing_source: Mapped[str] = mapped_column(String(20), default="contractors")
+    mailing_recipients: Mapped[str] = mapped_column(Text, default="")        # ручные адреса
+    mailing_vars: Mapped[str] = mapped_column(Text, default="")              # JSON значений
     # защита от повторных уведомлений
     last_notified_day: Mapped[date | None] = mapped_column(Date, nullable=True)
 
@@ -187,6 +215,9 @@ class Task(Base):
     )
     contractors: Mapped[list["Contractor"]] = relationship(
         secondary="task_contractors", lazy="selectin", order_by="Contractor.name"
+    )
+    mailing_template: Mapped["MessageTemplate | None"] = relationship(
+        foreign_keys=[mailing_template_id]
     )
 
 
@@ -369,6 +400,51 @@ class ProjectObject(Base):
     inspection_conditions: Mapped[str] = mapped_column(Text, default="")
 
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=now_msk, onupdate=now_msk)
+
+
+# ---------------------------------------------------------------------------
+# Письма и шаблоны
+# ---------------------------------------------------------------------------
+
+class MessageTemplate(Base):
+    __tablename__ = "message_templates"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    channel: Mapped[TemplateChannel] = mapped_column(
+        Enum(TemplateChannel), default=TemplateChannel.email
+    )
+    subject: Mapped[str] = mapped_column(Text, default="")
+    body: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_msk)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now_msk, onupdate=now_msk)
+
+
+class Message(Base):
+    """Журнал отправленных сообщений (вкладка «Письма»)."""
+
+    __tablename__ = "messages"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    task_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id"), nullable=True, index=True)
+    template_id: Mapped[int | None] = mapped_column(
+        ForeignKey("message_templates.id"), nullable=True
+    )
+    channel: Mapped[str] = mapped_column(String(20), default="")
+    recipient: Mapped[str] = mapped_column(String(300), default="")
+    contractor_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    subject: Mapped[str] = mapped_column(Text, default="")
+    body: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[MessageStatus] = mapped_column(
+        Enum(MessageStatus), default=MessageStatus.logged
+    )
+    error: Mapped[str] = mapped_column(Text, default="")
+    sent_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_msk, index=True)
+
+    task: Mapped["Task | None"] = relationship()
+    template: Mapped["MessageTemplate | None"] = relationship()
 
 
 class Notification(Base):

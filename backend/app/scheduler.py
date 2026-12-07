@@ -102,6 +102,22 @@ def create_recurring_copies() -> None:
         db.close()
 
 
+def send_due_mailings() -> None:
+    """Отправить задачи-рассылки, у которых наступил срок."""
+    from .services.mailing import send_due_mailings as run_mailings
+
+    db = SessionLocal()
+    try:
+        count = run_mailings(db)
+        if count:
+            logger.info("Отправлено рассылок: %s", count)
+    except Exception as exc:  # noqa: BLE001
+        logger.error("Ошибка отправки рассылок: %s", exc)
+        db.rollback()
+    finally:
+        db.close()
+
+
 def start_scheduler() -> None:
     if scheduler.running:
         return
@@ -112,6 +128,8 @@ def start_scheduler() -> None:
     # регулярные задачи: раз в день в 00:05 и один раз при старте
     scheduler.add_job(create_recurring_copies, "cron", hour=0, minute=5, id="recurring_copies")
     scheduler.add_job(create_recurring_copies, "date", id="recurring_copies_startup")
+    # рассылки: каждый день в 09:00 (после проверки дедлайнов)
+    scheduler.add_job(send_due_mailings, "cron", hour=9, minute=10, id="due_mailings")
     scheduler.start()
     logger.info("Планировщик задач запущен")
 

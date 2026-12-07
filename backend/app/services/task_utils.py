@@ -1,6 +1,7 @@
 """Вспомогательные функции для сериализации и прав доступа по задачам."""
 from __future__ import annotations
 
+import json
 from datetime import date, datetime
 
 from ..deps import is_management
@@ -42,6 +43,14 @@ def can_delete(task: Task, user: User) -> bool:
     return task.creator_id == user.id
 
 
+def _json_dict(raw: str | None) -> dict:
+    try:
+        value = json.loads(raw or "{}")
+        return value if isinstance(value, dict) else {}
+    except (json.JSONDecodeError, TypeError):
+        return {}
+
+
 def task_detail_dict(task: Task, user: User | None = None) -> dict:
     data = {
         "id": task.id,
@@ -68,6 +77,13 @@ def task_detail_dict(task: Task, user: User | None = None) -> dict:
         "series_id": task.series_id,
         "next_run_date": task.next_run_date,
         "recurrence_active": task.recurrence_active,
+        "kind": task.kind,
+        "mailing_template_id": task.mailing_template_id,
+        "mailing_template_name": task.mailing_template.name if task.mailing_template else None,
+        "mailing_channel": task.mailing_channel or "",
+        "mailing_source": task.mailing_source or "contractors",
+        "mailing_recipients": task.mailing_recipients or "",
+        "mailing_vars": _json_dict(task.mailing_vars),
     }
     if user is not None:
         data["can_edit"] = can_edit(task, user)

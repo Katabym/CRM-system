@@ -237,6 +237,19 @@ def _m004_storage_from_attachments(conn: Connection) -> None:
         logger.info("Миграция: в Хранилище перенесено вложений: %s", moved)
 
 
+def _m005_task_mailing(conn: Connection) -> None:
+    """Поля задач-рассылок."""
+    for column, ddl in (
+        ("kind", "VARCHAR(10) NOT NULL DEFAULT 'normal'"),
+        ("mailing_template_id", "INTEGER"),
+        ("mailing_channel", "VARCHAR(20) NOT NULL DEFAULT ''"),
+        ("mailing_source", "VARCHAR(20) NOT NULL DEFAULT 'contractors'"),
+        ("mailing_recipients", "TEXT NOT NULL DEFAULT ''"),
+        ("mailing_vars", "TEXT NOT NULL DEFAULT ''"),
+    ):
+        _add_column(conn, "tasks", column, ddl)
+
+
 Migration = tuple[int, str, Callable[[Connection], None]]
 
 MIGRATIONS: list[Migration] = [
@@ -244,6 +257,7 @@ MIGRATIONS: list[Migration] = [
     (2, "notifications без uq_notif_dedup + sent_sms", _m002_notifications_dedup),
     (3, "tasks: статус assigned + поля регулярности", _m003_task_status_and_recurrence),
     (4, "attachments -> Хранилище", _m004_storage_from_attachments),
+    (5, "tasks: поля рассылки", _m005_task_mailing),
 ]
 
 

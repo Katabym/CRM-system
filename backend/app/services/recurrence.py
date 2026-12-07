@@ -88,6 +88,12 @@ def _copy_task(db: Session, source: Task, run_date: date) -> Task:
         series_id=source.series_id or source.id,
         recurrence_active=True,
         next_run_date=add_period(run_date, source.recurrence, source.recurrence_days),
+        kind=source.kind,
+        mailing_template_id=source.mailing_template_id,
+        mailing_channel=source.mailing_channel,
+        mailing_source=source.mailing_source,
+        mailing_recipients=source.mailing_recipients,
+        mailing_vars=source.mailing_vars,
     )
     copy.assignees = list(source.assignees)
     copy.contractors = list(source.contractors)

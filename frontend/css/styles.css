@@ -474,6 +474,20 @@ table.data tbody tr:last-child td { border-bottom: none; }
 @media (max-width: 900px) {
   .obj-cols { grid-template-columns: 1fr; gap: 8px; }
 }
+
+/* ---------- Письма и шаблоны ---------- */
+.c-status.error { background: var(--red-light); color: var(--red); }
+.letter-body {
+  white-space: normal; background: var(--bg); border: 1px solid var(--border);
+  border-radius: var(--radius-sm); padding: 10px 12px; font-size: 13px;
+}
+.var-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.var-chip {
+  border: 1px solid var(--border); background: var(--bg-panel); color: var(--green-dark);
+  border-radius: 999px; padding: 3px 10px; font-size: 12px; cursor: pointer; font-family: inherit;
+}
+.var-chip:hover { background: var(--green-light); border-color: var(--green); }
+.var-missing { background: var(--red-light); color: var(--red); border-radius: 4px; padding: 0 3px; }
 .emp-task-row .left { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .mark-done { color: var(--green); font-weight: 700; }
 .mark-progress { color: var(--blue); font-weight: 700; }

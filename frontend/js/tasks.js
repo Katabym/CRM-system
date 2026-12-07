@@ -235,6 +235,13 @@ const TaskForm = (function () {
           </select>
         </div>
       </div>
+      <div class="field"><label>Тип задачи</label>
+        <select id="tfKind">
+          <option value="normal" selected>Обычная задача</option>
+          <option value="mailing">Рассылка писем / сообщений</option>
+        </select>
+      </div>
+      <div id="tfMail" class="hidden"></div>
       <div class="field"><label>Название задачи *</label><textarea id="tfTitle" rows="1" placeholder="Коротко: что нужно сделать"></textarea></div>
       <div class="field"><label>Задача</label><textarea id="tfDesc" rows="4" placeholder="Подробное описание задачи"></textarea></div>
       <div class="field"><label>Реализация задачи</label><textarea id="tfStages" rows="4" placeholder="Этапы и действия по выполнению"></textarea></div>
@@ -282,6 +289,19 @@ const TaskForm = (function () {
       recDaysWrap.classList.toggle("hidden", recSel.value !== "interval");
     }
     recSel.addEventListener("change", syncRec);
+
+    // ---- тип задачи и поля рассылки ----
+    const kindSel = handle.modal.querySelector("#tfKind");
+    const mailHost = handle.modal.querySelector("#tfMail");
+    let mailFields = null;
+    async function syncKind() {
+      const isMail = kindSel.value === "mailing";
+      mailHost.classList.toggle("hidden", !isMail);
+      if (isMail && !mailFields) {
+        mailFields = await MailFields.mount(mailHost, {});
+      }
+    }
+    kindSel.addEventListener("change", syncKind);
     // тег «Регулярная» включает повторение по умолчанию
     handle.modal.querySelector("#tfTag").addEventListener("change", (e) => {
       if (e.target.value === "regular" && recSel.value === "none") {
@@ -400,7 +420,12 @@ const TaskForm = (function () {
         contractor_ids: selectedContractors.map((c) => c.id),
         recurrence,
         recurrence_days: recurrence === "interval" ? Number(handle.modal.querySelector("#tfRecDays").value) || null : null,
+        kind: kindSel.value,
       };
+      if (kindSel.value === "mailing" && mailFields) {
+        Object.assign(payload, mailFields.values());
+        if (!payload.mailing_template_id) { U.toast("Выберите шаблон письма", true); return; }
+      }
       try {
         const created = await API.post("/api/tasks", payload);
         const fileInput = handle.modal.querySelector("#tfFile");

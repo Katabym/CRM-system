@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import calendar
+import json
 import uuid
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -36,6 +37,7 @@ from ..models import (
     Recurrence,
     Task,
     TaskDocument,
+    TaskKind,
     TaskStatus,
     TaskTag,
     User,
@@ -300,6 +302,12 @@ def create_task(
         initiator_comment=data.initiator_comment,
         recurrence=data.recurrence,
         recurrence_days=data.recurrence_days,
+        kind=data.kind,
+        mailing_template_id=data.mailing_template_id,
+        mailing_channel=data.mailing_channel or "",
+        mailing_source=data.mailing_source or "contractors",
+        mailing_recipients=data.mailing_recipients or "",
+        mailing_vars=json.dumps(data.mailing_vars, ensure_ascii=False) if data.mailing_vars else "",
     )
     task.assignees = _resolve_assignees(db, data.assignee_ids)
     task.contractors = _resolve_contractors(db, data.contractor_ids)
@@ -341,6 +349,9 @@ def update_task(
     assignee_ids = fields.pop("assignee_ids", None)
     contractor_ids = fields.pop("contractor_ids", None)
     rec_active = fields.pop("recurrence_active", None)
+    mailing_vars = fields.pop("mailing_vars", None)
+    if mailing_vars is not None:
+        fields["mailing_vars"] = json.dumps(mailing_vars, ensure_ascii=False) if mailing_vars else ""
 
     # ---- запоминаем прежние значения для уведомления ----
     old = {
@@ -477,6 +488,74 @@ def delete_task(task_id: int, db: Session = Depends(get_db), user: User = Depend
             pass
     db.delete(task)
     db.commit()
+
+
+# ---------- Рассылка по задаче ----------
+@router.post("/{task_id}/send")
+def send_mailing(
+    task_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    from ..services.mailing import send_task
+
+    task = db.get(Task, task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="Задача не найдена")
+    if task.kind != TaskKind.mailing:
+        raise HTTPException(status_code=400, detail="Это не задача-рассылка")
+    if not can_edit(task, user):
+        raise HTTPException(status_code=403, detail="Недостаточно прав для отправки")
+
+    result = send_task(db, task, actor_id=user.id)
+    db.refresh(task)
+    return {"result": result, "task": task_detail_dict(task, user)}
+
+
+@router.post("/{task_id}/preview")
+def preview_mailing(
+    task_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Предпросмотр письма для первого получателя (без отправки)."""
+    from ..models import Contractor, MessageTemplate, ProjectObject
+    from ..services.mailing import collect_recipients
+    from ..services.templating import build_context, render
+
+    task = db.get(Task, task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="Задача не найдена")
+    template = db.get(MessageTemplate, task.mailing_template_id) if task.mailing_template_id else None
+    if not template:
+        raise HTTPException(status_code=400, detail="Не выбран шаблон письма")
+
+    recipients = collect_recipients(task)
+    if not recipients:
+        raise HTTPException(status_code=400, detail="Нет получателей")
+
+    contractor = None
+    if recipients[0].get("contractor_id"):
+        contractor = db.get(Contractor, recipients[0]["contractor_id"])
+    project_obj = db.scalar(
+        select(ProjectObject).where(ProjectObject.project_id == task.project_id)
+    )
+    try:
+        extra = json.loads(task.mailing_vars or "{}")
+    except json.JSONDecodeError:
+        extra = {}
+
+    ctx = build_context(task, contractor, project_obj, extra)
+    subject, missing_s = render(template.subject or "", ctx)
+    body, missing_b = render(template.body or "", ctx)
+    return {
+        "recipient": recipients[0].get("address") or recipients[0].get("name"),
+        "channel": task.mailing_channel or template.channel.value,
+        "subject": subject,
+        "body": body,
+        "missing": list(dict.fromkeys(missing_s + missing_b)),
+        "recipients_total": len(recipients),
+    }
 
 
 # ---------- Комментарии ----------

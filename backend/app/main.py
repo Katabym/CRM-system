@@ -35,12 +35,14 @@ from .routers import (
     contractors,
     exports,
     imports,
+    messages,
     notifications,
     objects,
     projects,
     stats,
     storage,
     tasks,
+    templates,
     users,
 )
 
@@ -101,6 +103,8 @@ app.include_router(calendar.router)
 app.include_router(storage.router)
 app.include_router(contractors.router)
 app.include_router(objects.router)
+app.include_router(templates.router)
+app.include_router(messages.router)
 
 
 @app.get("/api/health")
