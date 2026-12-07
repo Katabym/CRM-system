@@ -27,6 +27,7 @@ const App = (function () {
     html += navItem("storage", "Хранилище", "🗄️");
     html += navItem("contractors", "Контрагенты", "🤝");
     html += navItem("letters", "Письма", "✉️");
+    html += navItem("agent", "Агент", "🤖");
     if (isBoss()) {
       html += `<div class="side-sep"></div>`;
       html += navItem("employees", "Сотрудники", "👥");
@@ -119,6 +120,7 @@ const App = (function () {
       else if (view === "storage") await Storage.render(content);
       else if (view === "contractors") await Contractors.render(content);
       else if (view === "letters") await Letters.render(content);
+      else if (view === "agent") await Agent.render(content);
       else if (view === "project") await Tasks.render(content, { scope: "project", projectId: state.projectId });
       else if (view === "employees") await Employees.render(content);
       else if (view === "exports") await Exports.render(content);

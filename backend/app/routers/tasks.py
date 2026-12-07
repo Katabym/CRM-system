@@ -515,6 +515,7 @@ def send_mailing(
 @router.post("/{task_id}/preview")
 def preview_mailing(
     task_id: int,
+    use_ai: bool = Query(False, description="дозаполнить недостающие поля через ИИ"),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -537,6 +538,9 @@ def preview_mailing(
     contractor = None
     if recipients[0].get("contractor_id"):
         contractor = db.get(Contractor, recipients[0]["contractor_id"])
+    if contractor is None and task.contractors:
+        # ручной список получателей: данные письма берём из контрагента задачи
+        contractor = task.contractors[0]
     project_obj = db.scalar(
         select(ProjectObject).where(ProjectObject.project_id == task.project_id)
     )
@@ -548,13 +552,31 @@ def preview_mailing(
     ctx = build_context(task, contractor, project_obj, extra)
     subject, missing_s = render(template.subject or "", ctx)
     body, missing_b = render(template.body or "", ctx)
+    missing = list(dict.fromkeys(missing_s + missing_b))
+
+    ai_used = False
+    if missing and use_ai:
+        from ..services.ai_fill import fill_missing_values
+
+        try:
+            filled = fill_missing_values(db, task, contractor, missing)
+        except Exception:  # noqa: BLE001
+            filled = {}
+        if filled:
+            ai_used = True
+            ctx.update(filled)
+            subject, missing_s = render(template.subject or "", ctx)
+            body, missing_b = render(template.body or "", ctx)
+            missing = list(dict.fromkeys(missing_s + missing_b))
+
     return {
         "recipient": recipients[0].get("address") or recipients[0].get("name"),
         "channel": task.mailing_channel or template.channel.value,
         "subject": subject,
         "body": body,
-        "missing": list(dict.fromkeys(missing_s + missing_b)),
+        "missing": missing,
         "recipients_total": len(recipients),
+        "ai_used": ai_used,
     }
 
 

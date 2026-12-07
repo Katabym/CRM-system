@@ -14,6 +14,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -445,6 +446,27 @@ class Message(Base):
 
     task: Mapped["Task | None"] = relationship()
     template: Mapped["MessageTemplate | None"] = relationship()
+
+
+class AiExtraction(Base):
+    """Кэш значений, извлечённых ИИ из документов контрагента.
+
+    Ключ — (контрагент, поле, отпечаток документов): пока документы не менялись,
+    модель повторно не вызывается.
+    """
+
+    __tablename__ = "ai_extractions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    contractor_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    field: Mapped[str] = mapped_column(String(200))
+    docs_hash: Mapped[str] = mapped_column(String(64))
+    value: Mapped[str] = mapped_column(Text, default="")  # пусто = модель не нашла
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_msk)
+
+    __table_args__ = (
+        UniqueConstraint("contractor_id", "field", "docs_hash", name="uq_ai_extraction"),
+    )
 
 
 class Notification(Base):

@@ -90,14 +90,14 @@ def _already_done(db: Session, task_id: int, channel: str) -> set[str]:
     return {r.recipient for r in rows}
 
 
-def _ai_fill(task: Task, contractor, missing: list[str]) -> dict[str, str]:
-    """Заготовка интеграции с ИИ (реализуется в блоке 10)."""
+def _ai_fill(db: Session, task: Task, contractor, missing: list[str]) -> dict[str, str]:
+    """Дозаполнение недостающих переменных из документов контрагента."""
     try:
-        from .ai_fill import fill_missing_values  # type: ignore
+        from .ai_fill import fill_missing_values
     except Exception:  # noqa: BLE001
         return {}
     try:
-        return fill_missing_values(task, contractor, missing) or {}
+        return fill_missing_values(db, task, contractor, missing) or {}
     except Exception as exc:  # noqa: BLE001
         logger.warning("ИИ не смог заполнить поля: %s", exc)
         return {}
@@ -154,6 +154,9 @@ def send_task(db: Session, task: Task, actor_id: int | None = None) -> dict:
             continue  # уже отправляли этому получателю
 
         contractor = db.get(Contractor, rcpt["contractor_id"]) if rcpt.get("contractor_id") else None
+        if contractor is None and task.contractors:
+            # ручной список: данные письма берём из первого контрагента задачи
+            contractor = task.contractors[0]
         ctx = build_context(task, contractor, project_obj, extra)
 
         subject, missing_subject = render(template.subject or "", ctx)
@@ -161,7 +164,7 @@ def send_task(db: Session, task: Task, actor_id: int | None = None) -> dict:
         missing = list(dict.fromkeys(missing_subject + missing_body))
 
         if missing:
-            filled = _ai_fill(task, contractor, missing)
+            filled = _ai_fill(db, task, contractor, missing)
             if filled:
                 for key, value in filled.items():
                     if value and str(value).strip():

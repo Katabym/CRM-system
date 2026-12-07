@@ -127,6 +127,7 @@ const TaskModal = (function () {
       <div class="edit-actions">
         ${recActive ? `<button class="btn btn-outline btn-sm" id="stopRecBtn">Остановить повторение</button>` : ""}
         ${task.kind === "mailing" ? `<button class="btn btn-outline btn-sm" id="prevMailBtn">Предпросмотр</button>
+          <button class="btn btn-outline btn-sm" id="prevMailAiBtn">Предпросмотр с ИИ</button>
           <button class="btn btn-warm btn-sm" id="sendMailBtn">Отправить сейчас</button>` : ""}
         <div class="spacer"></div>
         <button class="btn btn-sm" id="saveEditBtn">Сохранить изменения</button>
@@ -399,31 +400,37 @@ const TaskModal = (function () {
       }
 
       // ---- предпросмотр и отправка рассылки ----
-      const prevMailBtn = handle.modal.querySelector("#prevMailBtn");
-      if (prevMailBtn) {
-        prevMailBtn.addEventListener("click", async () => {
-          try {
-            const r = await API.post(`/api/tasks/${taskId}/preview`);
-            const missing = (r.missing || []).length
-              ? `<div class="detail-row"><div class="k">Не найдено</div><div class="v" style="color:var(--red)">${U.esc(r.missing.join(", "))}</div></div>`
-              : "";
-            const h = Modal.open({
-              title: "Предпросмотр письма",
-              bodyHtml: `
-                <div class="detail-row"><div class="k">Получатель</div><div class="v">${U.esc(r.recipient || "—")}</div></div>
-                <div class="detail-row"><div class="k">Канал</div><div class="v">${U.esc(r.channel)}</div></div>
-                <div class="detail-row"><div class="k">Всего получателей</div><div class="v">${r.recipients_total}</div></div>
-                ${missing}
-                <div class="section-title">Тема</div><div>${U.esc(r.subject || "—")}</div>
-                <div class="section-title">Текст</div>
-                <div class="letter-body">${U.esc(r.body || "").replace(/\n/g, "<br>")}</div>`,
-              wide: true,
-              footerHtml: `<button class="btn btn-outline" data-close>Закрыть</button>`,
-            });
-            h.modal.querySelector("[data-close]").addEventListener("click", () => h.close());
-          } catch (e) { U.toast(e.message, true); }
-        });
+      async function showPreview(useAi) {
+        try {
+          const r = await API.post(`/api/tasks/${taskId}/preview${useAi ? "?use_ai=true" : ""}`);
+          const missing = (r.missing || []).length
+            ? `<div class="detail-row"><div class="k">Не найдено</div><div class="v" style="color:var(--red)">${U.esc(r.missing.join(", "))}</div></div>`
+            : "";
+          const aiNote = r.ai_used
+            ? '<div class="detail-row"><div class="k">ИИ</div><div class="v">часть полей дозаполнена из документов</div></div>'
+            : "";
+          const h = Modal.open({
+            title: "Предпросмотр письма",
+            bodyHtml: `
+              <div class="detail-row"><div class="k">Получатель</div><div class="v">${U.esc(r.recipient || "—")}</div></div>
+              <div class="detail-row"><div class="k">Канал</div><div class="v">${U.esc(r.channel)}</div></div>
+              <div class="detail-row"><div class="k">Всего получателей</div><div class="v">${r.recipients_total}</div></div>
+              ${aiNote}
+              ${missing}
+              <div class="section-title">Тема</div><div>${U.esc(r.subject || "—")}</div>
+              <div class="section-title">Текст</div>
+              <div class="letter-body">${U.esc(r.body || "").replace(/\n/g, "<br>")}</div>`,
+            wide: true,
+            footerHtml: `<button class="btn btn-outline" data-close>Закрыть</button>`,
+          });
+          h.modal.querySelector("[data-close]").addEventListener("click", () => h.close());
+        } catch (e) { U.toast(e.message, true); }
       }
+
+      const prevMailBtn = handle.modal.querySelector("#prevMailBtn");
+      if (prevMailBtn) prevMailBtn.addEventListener("click", () => showPreview(false));
+      const prevMailAiBtn = handle.modal.querySelector("#prevMailAiBtn");
+      if (prevMailAiBtn) prevMailAiBtn.addEventListener("click", () => showPreview(true));
 
       const sendMailBtn = handle.modal.querySelector("#sendMailBtn");
       if (sendMailBtn) {

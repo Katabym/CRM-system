@@ -54,6 +54,15 @@ class Settings(BaseSettings):
     # ---- Загрузка файлов ----
     max_upload_mb: int = 20
 
+    # ---- ИИ (OpenAI-совместимый API) ----
+    llm_base_url: str = ""        # например https://api.openai.com/v1
+    llm_api_key: str = ""
+    llm_model: str = ""
+    llm_timeout: int = 60
+    llm_proxy: str = ""           # socks5://127.0.0.1:10808 при необходимости
+    llm_max_doc_chars: int = 60000
+    agent_rate_limit: int = 20    # запросов в минуту на пользователя
+
     @property
     def data_path(self) -> Path:
         raw = Path(self.data_dir)
