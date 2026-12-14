@@ -580,3 +580,9 @@ table.data tbody tr:last-child td { border-bottom: none; }
   .cal-total { display: inline; }
   .cal-daycol.has { background: #fff3cf; }
 }
+
+/* ---------- Информирование ---------- */
+.radio-row { display: flex; gap: 18px; flex-wrap: wrap; padding-top: 4px; }
+.radio-opt { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; color: var(--text); }
+.radio-opt input { accent-color: var(--green); }
+.inf-badge { display: inline-block; margin-right: 5px; color: var(--accent-warm); font-size: 13px; }

@@ -321,6 +321,7 @@ class TaskListItem(BaseModel):
     series_id: int | None = None
     next_run_date: date | None = None
     recurrence_active: bool = True
+    kind: TaskKind = TaskKind.normal
 
 
 class TaskDetail(TaskListItem):

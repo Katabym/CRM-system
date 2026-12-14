@@ -122,6 +122,14 @@ const U = {
     if (r === "interval") return `каждые ${days || "?"} дн.`;
     return r;
   },
+  // Переключатель «Информирование»: «Не требуется» (normal) / «Требуется» (mailing)
+  kindRadio(name, current) {
+    const cur = current === "mailing" ? "mailing" : "normal";
+    return `<div class="radio-row">
+      <label class="radio-opt"><input type="radio" name="${name}" value="normal"${cur === "normal" ? " checked" : ""}> Не требуется</label>
+      <label class="radio-opt"><input type="radio" name="${name}" value="mailing"${cur === "mailing" ? " checked" : ""}> Требуется</label>
+    </div>`;
+  },
   roleLabel(r) {
     return {
       worker: "Работник",

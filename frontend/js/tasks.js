@@ -34,7 +34,7 @@ const Tasks = (function () {
           <td>${creator}</td>
           <td>${U.statusHtml(t.status)}</td>
           <td>${U.tagHtml(t.tag)}</td>
-          <td>${recurrenceBadge(t)}${U.esc(t.title)}</td>
+          <td>${recurrenceBadge(t)}${t.kind === "mailing" ? '<span class="inf-badge" title="Информирование требуется">✉</span>' : ""}${U.esc(t.title)}</td>
           <td>${assignees}</td>
           ${showProject ? `<td>${project}</td>` : ""}
           ${deadlineCell(t)}
@@ -235,12 +235,7 @@ const TaskForm = (function () {
           </select>
         </div>
       </div>
-      <div class="field"><label>Тип задачи</label>
-        <select id="tfKind">
-          <option value="normal" selected>Обычная задача</option>
-          <option value="mailing">Рассылка писем / сообщений</option>
-        </select>
-      </div>
+      <div class="field"><label>Информирование</label>${U.kindRadio("tfKind", "normal")}</div>
       <div id="tfMail" class="hidden"></div>
       <div class="field"><label>Название задачи *</label><textarea id="tfTitle" rows="1" placeholder="Коротко: что нужно сделать"></textarea></div>
       <div class="field"><label>Суть задачи</label><textarea id="tfDesc" rows="4" placeholder="Подробное описание задачи"></textarea></div>
@@ -290,18 +285,23 @@ const TaskForm = (function () {
     }
     recSel.addEventListener("change", syncRec);
 
-    // ---- тип задачи и поля рассылки ----
-    const kindSel = handle.modal.querySelector("#tfKind");
+    // ---- информирование и поля рассылки ----
     const mailHost = handle.modal.querySelector("#tfMail");
     let mailFields = null;
+    function getKind() {
+      const r = handle.modal.querySelector('input[name="tfKind"]:checked');
+      return r ? r.value : "normal";
+    }
     async function syncKind() {
-      const isMail = kindSel.value === "mailing";
+      const isMail = getKind() === "mailing";
       mailHost.classList.toggle("hidden", !isMail);
       if (isMail && !mailFields) {
         mailFields = await MailFields.mount(mailHost, {});
       }
     }
-    kindSel.addEventListener("change", syncKind);
+    handle.modal.querySelectorAll('input[name="tfKind"]').forEach((r) =>
+      r.addEventListener("change", syncKind)
+    );
     // тег «Регулярная» включает повторение по умолчанию
     handle.modal.querySelector("#tfTag").addEventListener("change", (e) => {
       if (e.target.value === "regular" && recSel.value === "none") {
@@ -420,9 +420,9 @@ const TaskForm = (function () {
         contractor_ids: selectedContractors.map((c) => c.id),
         recurrence,
         recurrence_days: recurrence === "interval" ? Number(handle.modal.querySelector("#tfRecDays").value) || null : null,
-        kind: kindSel.value,
+        kind: getKind(),
       };
-      if (kindSel.value === "mailing" && mailFields) {
+      if (getKind() === "mailing" && mailFields) {
         Object.assign(payload, mailFields.values());
         if (!payload.mailing_template_id) { U.toast("Выберите шаблон письма", true); return; }
       }

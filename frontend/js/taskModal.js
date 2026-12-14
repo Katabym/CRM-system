@@ -137,12 +137,7 @@ const TaskModal = (function () {
         </div>
         <div class="tag-preview-list" id="eContractorChips"></div>
       </div>
-      <div class="field"><label>Тип задачи</label>
-        <select id="eKind">
-          <option value="normal" ${(task.kind || "normal") === "normal" ? "selected" : ""}>Обычная задача</option>
-          <option value="mailing" ${task.kind === "mailing" ? "selected" : ""}>Рассылка писем / сообщений</option>
-        </select>
-      </div>
+      <div class="field"><label>Информирование</label>${U.kindRadio("eKind", task.kind)}</div>
       <div id="eMail" class="${task.kind === "mailing" ? "" : "hidden"}"></div>
       <div class="edit-actions">
         ${recActive ? `<button class="btn btn-outline btn-sm" id="stopRecBtn">Остановить повторение</button>` : ""}
@@ -172,8 +167,8 @@ const TaskModal = (function () {
       <div class="detail-row"><div class="k">Контрагенты</div><div class="v" id="curContractors">${contractorsHtml}</div></div>
       ${
         task.kind === "mailing"
-          ? `<div class="detail-row"><div class="k">Рассылка</div><div class="v">
-               шаблон: ${U.esc(task.mailing_template_name || "—")} ·
+          ? `<div class="detail-row"><div class="k">Информирование</div><div class="v">
+               требуется · шаблон: ${U.esc(task.mailing_template_name || "—")} ·
                канал: ${U.esc({ email: "Почта", telegram: "Telegram", sms: "SMS" }[task.mailing_channel] || "как в шаблоне")} ·
                получатели: ${task.mailing_source === "manual" ? "вручную" : "контрагенты задачи"}
              </div></div>`
@@ -360,10 +355,13 @@ const TaskModal = (function () {
 
       // ---- рассылка в форме редактирования ----
       let mailFields = null;
-      const kindSelE = handle.modal.querySelector("#eKind");
       const mailHostE = handle.modal.querySelector("#eMail");
+      function getKindE() {
+        const r = handle.modal.querySelector('input[name="eKind"]:checked');
+        return r ? r.value : "normal";
+      }
       async function syncKindE() {
-        const isMail = kindSelE.value === "mailing";
+        const isMail = getKindE() === "mailing";
         mailHostE.classList.toggle("hidden", !isMail);
         if (isMail && !mailFields) {
           mailFields = await MailFields.mount(mailHostE, {
@@ -375,7 +373,9 @@ const TaskModal = (function () {
           });
         }
       }
-      kindSelE.addEventListener("change", syncKindE);
+      handle.modal.querySelectorAll('input[name="eKind"]').forEach((r) =>
+        r.addEventListener("change", syncKindE)
+      );
       if (task.kind === "mailing") await syncKindE();
 
       handle.modal.querySelector("#saveEditBtn").addEventListener("click", async () => {
@@ -394,8 +394,8 @@ const TaskModal = (function () {
             recurrence_days: rec === "interval" ? Number(handle.modal.querySelector("#eRecDays").value) || null : null,
           };
           if (!payload.title) { U.toast("Название задачи не может быть пустым", true); return; }
-          payload.kind = kindSelE.value;
-          if (kindSelE.value === "mailing" && mailFields) {
+          payload.kind = getKindE();
+          if (getKindE() === "mailing" && mailFields) {
             Object.assign(payload, mailFields.values());
           }
           await API.patch("/api/tasks/" + taskId, payload);
