@@ -57,15 +57,39 @@ const App = (function () {
       caret.classList.toggle("open");
     });
     sub.innerHTML = projects
-      .map((p) => `<div class="nav-item" data-project="${p.id}">${U.esc(p.name)}</div>`)
+      .map(
+        (p) => `<div class="nav-item" data-project="${p.id}">
+          <span class="proj-name">${U.esc(p.name)}</span>${
+            isBoss()
+              ? `<span class="proj-btns">
+                   <button class="proj-btn" data-proj-ren="${p.id}" title="Переименовать проект">✎</button>
+                   <button class="proj-btn" data-proj-del="${p.id}" title="Удалить проект">×</button>
+                 </span>`
+              : ""
+          }
+        </div>`
+      )
       .join("");
     sub.querySelectorAll("[data-project]").forEach((el) => {
-      el.addEventListener("click", () => {
+      el.addEventListener("click", (e) => {
+        if (e.target.closest(".proj-btn")) return;
         const id = Number(el.getAttribute("data-project"));
         state.projectId = id;
         navigate("project");
       });
     });
+    sub.querySelectorAll("[data-proj-ren]").forEach((el) =>
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openRenameProject(Number(el.getAttribute("data-proj-ren")));
+      })
+    );
+    sub.querySelectorAll("[data-proj-del]").forEach((el) =>
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        deleteProject(Number(el.getAttribute("data-proj-del")));
+      })
+    );
 
     // Кнопка создания проекта (начальник/админ)
     const addProjBtn = document.getElementById("addProjBtn");
@@ -95,6 +119,75 @@ const App = (function () {
         renderSidebar();
       } catch (e) { U.toast(e.message, true); }
     });
+  }
+
+  function openRenameProject(projectId) {
+    const p = projects.find((x) => x.id === projectId);
+    if (!p) return;
+    const handle = Modal.open({
+      title: "Переименовать проект",
+      bodyHtml: `<div class="field"><label>Название проекта *</label><input id="projRenameName" value="${U.esc(p.name)}" /></div>`,
+      footerHtml: `<button class="btn btn-outline" data-close>Отмена</button><button class="btn" id="projRenameSave">Сохранить</button>`,
+    });
+    handle.modal.querySelector("[data-close]").addEventListener("click", () => handle.close());
+    const input = handle.modal.querySelector("#projRenameName");
+    input.focus();
+    input.select();
+    let busy = false;
+    async function save() {
+      if (busy) return;
+      const name = input.value.trim();
+      if (!name) { U.toast("Введите название", true); return; }
+      if (name === p.name) { handle.close(); return; }
+      busy = true;
+      try {
+        await API.patch("/api/projects/" + projectId, { name });
+        handle.close();
+        U.toast("Проект переименован");
+        projects = await API.get("/api/projects");
+        renderSidebar();
+        if (state.view === "project" && state.projectId === projectId) navigate("project");
+      } catch (e) {
+        U.toast(e.message, true);
+      } finally {
+        busy = false;
+      }
+    }
+    handle.modal.querySelector("#projRenameSave").addEventListener("click", save);
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") save(); });
+  }
+
+  async function deleteProject(projectId) {
+    const p = projects.find((x) => x.id === projectId);
+    if (!p) return;
+    let count = null;
+    try {
+      const tasks = await API.get(
+        `/api/tasks?scope=project&project_id=${projectId}&show_completed=true`
+      );
+      count = tasks.length;
+    } catch (e) {
+      count = null;
+    }
+    if (count) {
+      U.toast(`В проекте «${p.name}» ${count} задач(и) — удалить можно только проект без задач`, true);
+      return;
+    }
+    if (!confirm(`Удалить проект «${p.name}»? Действие необратимо.`)) return;
+    try {
+      await API.del("/api/projects/" + projectId);
+      U.toast("Проект удалён");
+      const wasCurrent = state.view === "project" && state.projectId === projectId;
+      projects = await API.get("/api/projects");
+      renderSidebar();
+      if (wasCurrent) {
+        state.projectId = null;
+        state.view = "tasks";
+        navigate("tasks");
+      }
+    } catch (e) {
+      U.toast(e.message, true);
+    }
   }
 
   function highlightNav() {

@@ -278,6 +278,29 @@ def _m007_task_cancelled(conn: Connection) -> None:
         )
 
 
+def _m008_project_folders(conn: Connection) -> None:
+    """Корневая папка хранилища привязывается к проекту (folders.project_id)."""
+    _add_column(conn, "folders", "project_id", "INTEGER")
+    conn.execute(
+        text("CREATE INDEX IF NOT EXISTS ix_folders_project_id ON folders (project_id)")
+    )
+    # Связываем уже существующие корневые папки с одноимёнными проектами
+    projects = conn.execute(text("select id, name from projects")).fetchall()
+    for pid, name in projects:
+        folder = conn.execute(
+            text(
+                "select id from folders where project_id is null and parent_id is null "
+                "and name = :n order by id limit 1"
+            ),
+            {"n": name},
+        ).fetchone()
+        if folder:
+            conn.execute(
+                text("update folders set project_id = :p where id = :f"),
+                {"p": pid, "f": folder[0]},
+            )
+
+
 Migration = tuple[int, str, Callable[[Connection], None]]
 
 MIGRATIONS: list[Migration] = [
@@ -288,6 +311,7 @@ MIGRATIONS: list[Migration] = [
     (5, "tasks: поля рассылки", _m005_task_mailing),
     (6, "статус объекта: Консервация -> Не используется", _m006_object_status_rename),
     (7, "tasks: статус «Задача снята» (cancelled_at)", _m007_task_cancelled),
+    (8, "folders: привязка корневой папки к проекту", _m008_project_folders),
 ]
 
 

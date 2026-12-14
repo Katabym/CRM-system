@@ -123,6 +123,14 @@ button { font-family: inherit; cursor: pointer; }
 .nav-group-title { display: flex; align-items: center; gap: 8px; }
 .nav-sub { margin-left: 22px; }
 .nav-sub .nav-item { font-weight: 500; padding: 8px 12px; }
+.nav-sub .nav-item .proj-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.proj-btns { display: flex; gap: 2px; opacity: 0; transition: opacity .15s; }
+.nav-sub .nav-item:hover .proj-btns, .nav-sub .nav-item.active .proj-btns { opacity: 1; }
+.proj-btn {
+  border: none; background: transparent; cursor: pointer; color: inherit;
+  font-size: 13px; line-height: 1; padding: 2px 4px; border-radius: 4px;
+}
+.proj-btn:hover { background: rgba(0, 0, 0, .08); }
 .nav-sub.collapsed { display: none; }
 .caret { transition: transform .15s; font-size: 11px; }
 .caret.open { transform: rotate(90deg); }
