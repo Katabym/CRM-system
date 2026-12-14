@@ -336,6 +336,26 @@ def _m009_project_root_folders(conn: Connection) -> None:
             )
 
 
+def _m010_llm_models(conn: Connection) -> None:
+    """Модели ИИ: выбранная модель у пользователя и стартовая запись из настроек."""
+    _add_column(conn, "users", "llm_model_id", "INTEGER")
+    conn.execute(
+        text("CREATE INDEX IF NOT EXISTS ix_users_llm_model_id ON users (llm_model_id)")
+    )
+    if not _table_exists(conn, "llm_models"):
+        return
+    count = conn.execute(text("select count(*) from llm_models")).fetchone()[0]
+    model = (settings.llm_model or "").strip()
+    if not count and model:
+        conn.execute(
+            text(
+                "insert into llm_models (model_id, title, is_active, created_by, created_at) "
+                "values (:m, :m, 1, null, :t)"
+            ),
+            {"m": model, "t": datetime.now()},
+        )
+
+
 Migration = tuple[int, str, Callable[[Connection], None]]
 
 MIGRATIONS: list[Migration] = [
@@ -348,6 +368,7 @@ MIGRATIONS: list[Migration] = [
     (7, "tasks: статус «Задача снята» (cancelled_at)", _m007_task_cancelled),
     (8, "folders: привязка корневой папки к проекту", _m008_project_folders),
     (9, "folders: корневая папка объекта для каждого проекта", _m009_project_root_folders),
+    (10, "llm_models + users.llm_model_id", _m010_llm_models),
 ]
 
 

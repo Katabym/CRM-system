@@ -58,6 +58,7 @@ class UserOut(BaseModel):
     status: UserStatus
     telegram_chat_id: str | None = None
     phone: str | None = None
+    llm_model_id: int | None = None
     created_at: datetime
 
 
@@ -563,6 +564,30 @@ class AgentRunOut(BaseModel):
     web_searches: int = 0
     error: str = ""
     created_at: datetime
+
+
+# ---------- Модели ИИ ----------
+class LlmModelOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    model_id: str
+    title: str
+    is_active: bool = False
+    created_at: datetime
+
+
+class LlmModelIn(BaseModel):
+    model_id: str = Field(min_length=1, max_length=200)
+    title: str = Field(default="", max_length=200)
+
+
+class LlmModelUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    is_active: bool | None = None
+
+
+class LlmSelectIn(BaseModel):
+    id: int | None = None
 
 
 TokenOut.model_rebuild()

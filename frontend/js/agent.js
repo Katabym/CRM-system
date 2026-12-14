@@ -556,9 +556,166 @@ const Agent = (function () {
     });
   }
 
+  // ---------- модели и баланс Polza ----------
+  function fmtRub(v) {
+    if (v === null || v === undefined || isNaN(Number(v))) return "—";
+    return Number(v).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " ₽";
+  }
+
+  function openModelsModal(onChanged) {
+    const handle = Modal.open({
+      title: "Модели ИИ",
+      bodyHtml: `
+        <div class="section-title">Подключённые модели</div>
+        <div id="mmList"><div class="loader">Загрузка…</div></div>
+        <div class="grid-2" style="margin-top:10px">
+          <div class="field"><label>ID модели</label><input id="mmModelId" placeholder="например: openai/gpt-5.2" /></div>
+          <div class="field"><label>Название модели</label><input id="mmTitle" placeholder="как показать в списке" /></div>
+        </div>
+        <button class="btn btn-sm" id="mmAdd">Подключить модель</button>
+        <div class="muted" style="font-size:12px;margin-top:6px">ID модели проверяется у провайдера — он должен существовать в списке моделей.</div>
+        <div class="section-title" style="margin-top:18px">Polza.ai: баланс и расходы</div>
+        <div id="mmPolza"><div class="loader">Загрузка…</div></div>
+      `,
+      wide: true,
+      footerHtml: `<button class="btn btn-outline" data-close>Закрыть</button>`,
+    });
+    const m = handle.modal;
+    m.querySelector("[data-close]").addEventListener("click", () => handle.close());
+
+    async function loadModels() {
+      const holder = m.querySelector("#mmList");
+      try {
+        const info = await API.get("/api/ai/models");
+        const models = info.models || [];
+        holder.innerHTML = models.length
+          ? models
+              .map(
+                (mm) => `<div class="mm-row">
+                  <div class="mm-info">
+                    <div><b>${U.esc(mm.title)}</b> ${mm.is_active ? '<span class="aj-tag">по умолчанию</span>' : ""}</div>
+                    <div class="muted" style="font-size:12px"><code>${U.esc(mm.model_id)}</code></div>
+                  </div>
+                  <div class="aj-actions">
+                    ${mm.is_active ? "" : `<button class="btn btn-sm btn-outline" data-mm-active="${mm.id}">Сделать основной</button>`}
+                    <button class="btn btn-sm btn-danger" data-mm-del="${mm.id}">Удалить</button>
+                  </div>
+                </div>`
+              )
+              .join("")
+          : '<div class="muted">Модели не подключены — используется модель из настроек сервера.</div>';
+        holder.querySelectorAll("[data-mm-active]").forEach((b) =>
+          b.addEventListener("click", async () => {
+            try {
+              await API.patch("/api/ai/models/" + b.getAttribute("data-mm-active"), { is_active: true });
+              U.toast("Основная модель изменена");
+              await loadModels();
+              if (onChanged) onChanged();
+            } catch (e) { U.toast(e.message, true); }
+          })
+        );
+        holder.querySelectorAll("[data-mm-del]").forEach((b) =>
+          b.addEventListener("click", async () => {
+            if (!confirm("Удалить модель из списка?")) return;
+            try {
+              await API.del("/api/ai/models/" + b.getAttribute("data-mm-del"));
+              U.toast("Модель удалена");
+              await loadModels();
+              if (onChanged) onChanged();
+            } catch (e) { U.toast(e.message, true); }
+          })
+        );
+      } catch (e) {
+        holder.innerHTML = `<div class="aj-error">${U.esc(e.message)}</div>`;
+      }
+    }
+
+    m.querySelector("#mmAdd").addEventListener("click", async () => {
+      const modelId = m.querySelector("#mmModelId").value.trim();
+      const title = m.querySelector("#mmTitle").value.trim();
+      if (!modelId) { U.toast("Введите ID модели", true); return; }
+      const btn = m.querySelector("#mmAdd");
+      btn.disabled = true;
+      try {
+        await API.post("/api/ai/models", { model_id: modelId, title });
+        U.toast("Модель подключена");
+        m.querySelector("#mmModelId").value = "";
+        m.querySelector("#mmTitle").value = "";
+        await loadModels();
+        if (onChanged) onChanged();
+      } catch (e) {
+        U.toast(e.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    async function loadPolza(refresh) {
+      const host = m.querySelector("#mmPolza");
+      host.innerHTML = '<div class="loader">Загрузка…</div>';
+      let p;
+      try {
+        p = await API.get("/api/ai/polza" + (refresh ? "?refresh=true" : ""));
+      } catch (e) {
+        host.innerHTML = `<div class="aj-error">${U.esc(e.message)}</div>`;
+        return;
+      }
+      const bal = p.balance || {};
+      const key = p.key || {};
+      const gens = p.generations || [];
+      const gensHtml = gens.length
+        ? gens
+            .map(
+              (g) => `<div class="mm-gen">
+                <span>${U.esc(g.model || "—")}</span>
+                <span>${fmtRub(g.cost)}</span>
+                <span class="muted">${g.total_tokens != null ? g.total_tokens + " ток." : ""}</span>
+                <span class="muted">${g.created_at ? U.fmtDateTime(g.created_at) : ""}</span>
+                <span class="muted">${U.esc(g.status || "")}</span>
+              </div>`
+            )
+            .join("")
+        : '<div class="muted">Генераций сегодня нет.</div>';
+      host.innerHTML = `
+        <div class="mm-bal">
+          <div class="stat-card"><div class="label">Баланс</div><div class="value">${fmtRub(bal.amount)}</div></div>
+          <div class="stat-card"><div class="label">Доступно к трате</div><div class="value">${fmtRub(bal.available)}</div></div>
+          <div class="stat-card"><div class="label">Потрачено за сегодня</div><div class="value">${fmtRub(key.usage_daily)}</div></div>
+          <div class="stat-card"><div class="label">За месяц</div><div class="value">${fmtRub(key.usage_monthly)}</div></div>
+        </div>
+        <div class="aj-meta" style="margin-top:8px">
+          ${key.limit != null
+            ? `<span>лимит ключа: осталось ${fmtRub(key.limit_remaining)} из ${fmtRub(key.limit)}</span>`
+            : "<span>лимит ключа не задан</span>"}
+          <span>обновлено: ${bal.updated_at ? U.fmtDateTime(bal.updated_at) : (p.fetched_at ? U.fmtDateTime(p.fetched_at) : "—")}</span>
+          ${p.cached ? '<span class="muted">(из кеша)</span>' : ""}
+        </div>
+        ${(p.errors || []).length ? `<div class="aj-error">${(p.errors || []).map((e) => U.esc(e)).join("<br>")}</div>` : ""}
+        <details class="aj-run"><summary>Генерации сегодня (${gens.length})</summary><div class="mm-gens">${gensHtml}</div></details>
+        <div style="margin-top:8px"><button class="btn btn-sm btn-outline" id="mmPolzaRefresh">Обновить</button></div>
+      `;
+      const rb = host.querySelector("#mmPolzaRefresh");
+      if (rb) rb.addEventListener("click", () => loadPolza(true));
+    }
+
+    loadModels();
+    loadPolza(false);
+  }
+
   // ---------- общая отрисовка вкладки ----------
   async function render(container) {
-    const status = await API.get("/api/ai/status").catch(() => ({ configured: false }));
+    const [status, modelsInfo] = await Promise.all([
+      API.get("/api/ai/status").catch(() => ({ configured: false })),
+      API.get("/api/ai/models").catch(() => ({ models: [], selected_id: null, selected_model: "" })),
+    ]);
+    const models = modelsInfo.models || [];
+    const modelControl = models.length
+      ? `<select id="agentModelSel" class="agent-model-sel" title="Модель для чата">${models
+          .map(
+            (mm) => `<option value="${mm.id}" ${mm.id === modelsInfo.selected_id ? "selected" : ""}>${U.esc(mm.title)}${mm.is_active ? " (по умолчанию)" : ""}</option>`
+          )
+          .join("")}</select>`
+      : `<span class="muted" style="font-size:12px">${status.configured ? "модель: " + U.esc(modelsInfo.selected_model || status.model || "") : "ИИ не настроен"}</span>`;
     container.innerHTML = `
       <div class="page-head">
         <h2>Агент</h2>
@@ -567,11 +724,23 @@ const Agent = (function () {
           <button class="agent-tab ${tab === "jobs" ? "active" : ""}" data-atab="jobs">Задания</button>
         </div>
         <div class="spacer"></div>
-        <span class="muted" style="font-size:12px">${status.configured ? "модель: " + U.esc(status.model || "") : "ИИ не настроен"}</span>
+        ${modelControl}
+        ${App.isBoss() ? '<button class="btn btn-outline btn-sm" id="agentModelsBtn">Модели</button>' : ""}
         ${tab === "chat" ? '<button class="btn btn-outline btn-sm" id="agentNew">Новый диалог</button>' : ""}
       </div>
       <div id="agentTabBody"></div>
     `;
+    const sel = document.getElementById("agentModelSel");
+    if (sel) {
+      sel.addEventListener("change", async () => {
+        try {
+          await API.post("/api/ai/models/select", { id: Number(sel.value) || null });
+          U.toast("Модель выбрана");
+        } catch (e) { U.toast(e.message, true); }
+      });
+    }
+    const modelsBtn = document.getElementById("agentModelsBtn");
+    if (modelsBtn) modelsBtn.addEventListener("click", () => openModelsModal(() => render(container)));
     container.querySelectorAll("[data-atab]").forEach((b) =>
       b.addEventListener("click", () => {
         tab = b.getAttribute("data-atab");

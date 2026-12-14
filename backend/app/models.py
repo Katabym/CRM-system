@@ -172,6 +172,10 @@ class User(Base):
     telegram_chat_id: Mapped[str | None] = mapped_column(String(50), nullable=True)
     telegram_link_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
     phone: Mapped[str | None] = mapped_column(String(40), nullable=True)  # для SMS
+    # выбранная пользователем модель ИИ (см. llm_models)
+    llm_model_id: Mapped[int | None] = mapped_column(
+        ForeignKey("llm_models.id"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now_msk)
 
     created_tasks: Mapped[list["Task"]] = relationship(
@@ -555,6 +559,23 @@ class ExportRecord(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now_msk)
 
     user: Mapped["User"] = relationship()
+
+
+# ---------------------------------------------------------------------------
+# Подключённые модели ИИ
+# ---------------------------------------------------------------------------
+
+class LlmModel(Base):
+    """Модель ИИ, доступная для выбора в чате «Агент»."""
+
+    __tablename__ = "llm_models"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    model_id: Mapped[str] = mapped_column(String(200), unique=True, index=True)  # ID у провайдера
+    title: Mapped[str] = mapped_column(String(200))                               # как показывать
+    is_active: Mapped[bool] = mapped_column(Boolean, default=False)               # по умолчанию
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_msk)
 
 
 # ---------------------------------------------------------------------------

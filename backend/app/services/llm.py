@@ -54,6 +54,36 @@ def _parse_annotations(message: dict) -> list[dict]:
     return result
 
 
+def list_models() -> list[str]:
+    """Список ID чат-моделей у провайдера (для проверки при подключении)."""
+    base = (settings.llm_base_url or "").strip().rstrip("/")
+    if not base:
+        raise LLMNotConfigured("Не задан LLM_BASE_URL")
+    headers = {"Accept-Language": "ru"}
+    if (settings.llm_api_key or "").strip():
+        headers["Authorization"] = f"Bearer {settings.llm_api_key}"
+    kwargs: dict = {"timeout": httpx.Timeout(20.0, connect=10.0)}
+    proxy = (settings.llm_proxy or "").strip()
+    if proxy:
+        kwargs["proxy"] = proxy
+    try:
+        resp = httpx.get(f"{base}/models", params={"type": "chat"}, headers=headers, **kwargs)
+    except Exception as exc:  # noqa: BLE001
+        raise LLMError(f"Нет связи с провайдером моделей: {exc}") from exc
+    if resp.status_code != 200:
+        raise LLMError(f"Провайдер моделей вернул ошибку {resp.status_code}")
+    try:
+        data = resp.json()
+    except ValueError as exc:
+        raise LLMError("Неожиданный ответ списка моделей") from exc
+    items = data.get("data") if isinstance(data, dict) else data
+    result: list[str] = []
+    for item in items or []:
+        if isinstance(item, dict) and item.get("id"):
+            result.append(str(item["id"]))
+    return result
+
+
 def chat_full(
     messages: list[dict],
     temperature: float = 0.2,

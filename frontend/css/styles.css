@@ -611,3 +611,13 @@ table.data tbody tr:last-child td { border-bottom: none; }
 
 /* ---------- Агент: источники ответа ---------- */
 .agent-used { font-size: 11px; margin-top: 6px; line-height: 1.4; }
+
+/* ---------- Агент: модели и баланс Polza ---------- */
+.agent-model-sel { max-width: 260px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-panel); font-size: 13px; }
+.mm-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; background: #fffdf8; flex-wrap: wrap; }
+.mm-info { min-width: 0; }
+.mm-bal { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.mm-bal .stat-card { padding: 10px 12px; }
+.mm-gens { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; font-size: 12px; }
+.mm-gen { display: grid; grid-template-columns: 1.4fr .6fr .6fr .9fr .6fr; gap: 6px; }
+@media (max-width: 640px) { .mm-gen { grid-template-columns: 1fr 1fr; } }

@@ -24,7 +24,7 @@ from ..models import (
     User,
 )
 from ..timeutil import now_msk, today_msk
-from . import channels, llm
+from . import channels, llm, llm_models
 from .notifier import notify_users
 from .storage_files import storage_root
 
@@ -422,12 +422,13 @@ def run_job(db: Session, job: AgentJob, actor_id: int | None = None) -> dict:
     previous = _previous_report(db, job)
     messages = _build_messages(db, job, previous)
     plugins = [{"id": "web", "engine": "yandex", "max_results": 10}] if job.use_web else None
+    model = (job.model or "").strip() or llm_models.default_model_id(db) or None
     try:
         response = llm.chat_full(
             messages,
             temperature=0.3,
             max_tokens=max(1500, int(settings.llm_max_tokens)),
-            model=(job.model or "").strip() or None,
+            model=model,
             plugins=plugins,
         )
     except llm.LLMNotConfigured:

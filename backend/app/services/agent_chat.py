@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..models import User
-from . import agent_tools, llm
+from . import agent_tools, llm, llm_models
 
 logger = logging.getLogger("crm.agent_chat")
 
@@ -70,7 +70,8 @@ def _last_user_text(history: list[dict]) -> str:
 
 
 def _fallback(
-    db: Session, user: User, history: list[dict], temperature: float, max_tokens: int
+    db: Session, user: User, history: list[dict], temperature: float, max_tokens: int,
+    model: str | None = None,
 ) -> dict:
     """Модель без поддержки инструментов: ищем данные по словам вопроса."""
     last_text = _last_user_text(history)
@@ -103,7 +104,7 @@ def _fallback(
             }
         )
     messages += history
-    text = llm.chat(messages, temperature=temperature, max_tokens=max_tokens)
+    text = llm.chat(messages, temperature=temperature, max_tokens=max_tokens, model=model)
     return {"answer": text, "used": _dedupe(used), "mode": "fallback"}
 
 
@@ -113,9 +114,15 @@ def answer(
     history: list[dict],
     temperature: float = 0.5,
     max_tokens: int | None = None,
+    model: str | None = None,
 ) -> dict:
     """Получить ответ агента с доступом к данным CRM (только чтение)."""
     tokens = max_tokens or max(512, int(settings.llm_max_tokens))
+    if not model:
+        try:
+            model, _ = llm_models.user_model(db, user)
+        except Exception:  # noqa: BLE001
+            model = None
     messages: list[dict] = [{"role": "system", "content": AGENT_SYSTEM_PROMPT}] + history
     used: list[str] = []
     last_content = ""
@@ -127,6 +134,7 @@ def answer(
                 messages,
                 temperature=temperature,
                 max_tokens=tokens,
+                model=model,
                 tools=agent_tools.TOOLS_SCHEMA if use_tools else None,
             )
         except llm.LLMError as exc:
@@ -134,7 +142,7 @@ def answer(
                 logger.info(
                     "Модель не поддерживает вызов инструментов (%s) — поиск по запросу", exc
                 )
-                return _fallback(db, user, history, temperature, tokens)
+                return _fallback(db, user, history, temperature, tokens, model)
             raise
 
         last_content = response.get("content") or ""
