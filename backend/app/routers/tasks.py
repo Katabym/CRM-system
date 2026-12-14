@@ -255,7 +255,14 @@ def _notify_new_assignees(db: Session, task: Task, author_id: int, ids: list[int
     )
 
 
-def _notify_change(db: Session, task: Task, author: User, changes: list[str]) -> None:
+def _notify_change(
+    db: Session,
+    task: Task,
+    author: User,
+    changes: list[str],
+    ntype: NotificationType = NotificationType.task_changed,
+    email_subject: str = "CRM: задача изменена",
+) -> None:
     """Одно уведомление об изменениях: исполнители + создатель + руководство."""
     if not changes:
         return
@@ -264,18 +271,24 @@ def _notify_change(db: Session, task: Task, author: User, changes: list[str]) ->
         recipients.append(task.creator)
     recipients.extend(_management_users(db))
 
-    text = (
-        f"Задача «{task.title}» изменена ({author.full_name}): "
-        + "; ".join(changes)
-        + "."
-    )
+    if ntype == NotificationType.task_cancelled:
+        rest = [c for c in changes if not c.startswith("статус:")]
+        text = f"Задача «{task.title}» снята ({author.full_name})."
+        if rest:
+            text += " Также: " + "; ".join(rest) + "."
+    else:
+        text = (
+            f"Задача «{task.title}» изменена ({author.full_name}): "
+            + "; ".join(changes)
+            + "."
+        )
     notify_users(
         db,
         recipients,
-        NotificationType.task_changed,
+        ntype,
         text,
         task.id,
-        email_subject="CRM: задача изменена",
+        email_subject=email_subject,
         exclude_user_ids=[author.id],
     )
 
@@ -479,7 +492,14 @@ def update_task(
     ):
         changes.append("повтор задачи остановлен")
 
-    _notify_change(db, task, user, changes)
+    if task.status == TaskStatus.cancelled and old["status"] != TaskStatus.cancelled:
+        _notify_change(
+            db, task, user, changes,
+            ntype=NotificationType.task_cancelled,
+            email_subject="CRM: задача снята",
+        )
+    else:
+        _notify_change(db, task, user, changes)
 
     # новые исполнители получают отдельное «вам назначена задача»
     if assignee_ids is not None:

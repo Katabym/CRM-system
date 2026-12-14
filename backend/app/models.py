@@ -130,8 +130,10 @@ class NotificationType(str, enum.Enum):
     overdue = "overdue"
     task_assigned = "task_assigned"    # вам назначили задачу
     task_changed = "task_changed"      # задача изменена
+    task_cancelled = "task_cancelled"  # задача снята
     mailing_result = "mailing_result"  # результат рассылки
     ai_missing_data = "ai_missing_data"  # ИИ не смог заполнить поля письма
+    project_changed = "project_changed"  # проект переименован/удалён
 
 
 # Связь многие-ко-многим: ответственные за задачу

@@ -4,8 +4,8 @@ from __future__ import annotations
 import random
 import string
 
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select, update
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from ..config import settings
@@ -19,16 +19,30 @@ router = APIRouter(prefix="/api/notifications", tags=["notifications"])
 
 @router.get("", response_model=list[NotificationOut])
 def list_notifications(
+    limit: int = Query(30, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     items = db.scalars(
         select(Notification)
         .where(Notification.user_id == user.id)
-        .order_by(Notification.created_at.desc())
-        .limit(100)
+        .order_by(Notification.created_at.desc(), Notification.id.desc())
+        .offset(offset)
+        .limit(limit)
     ).all()
     return items
+
+
+@router.get("/unread-count")
+def unread_count(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Точное число непрочитанных (не ограничено первой страницей списка)."""
+    count = db.scalar(
+        select(func.count(Notification.id)).where(
+            Notification.user_id == user.id, Notification.is_read.is_(False)
+        )
+    ) or 0
+    return {"unread": int(count)}
 
 
 @router.post("/read-all", status_code=204)
