@@ -409,14 +409,14 @@ def update_task(
     if "title" in fields and task.title != old["title"]:
         changes.append("изменено название")
     if "description" in fields and task.description != old["description"]:
-        changes.append("изменена задача")
+        changes.append("изменена суть задачи")
     if "stages" in fields and task.stages != old["stages"]:
         changes.append("изменена реализация задачи")
     if "initiator_comment" in fields:
         changes.append("изменён комментарий инициатора")
     if "tag" in fields and task.tag != old["tag"]:
         changes.append(
-            f"тег: {TAG_LABELS_RU.get(old['tag'], old['tag'])} → {TAG_LABELS_RU.get(task.tag, task.tag)}"
+            f"периодичность: {TAG_LABELS_RU.get(old['tag'], old['tag'])} → {TAG_LABELS_RU.get(task.tag, task.tag)}"
         )
     if "status" in fields and task.status != old["status"]:
         changes.append(
@@ -452,15 +452,15 @@ def update_task(
             changes.append("убраны контрагенты: " + ", ".join(removed_c))
     if any(k in fields for k in ("recurrence", "recurrence_days")) or rec_active is not None:
         if task.recurrence == Recurrence.none:
-            changes.append("повторение отключено")
+            changes.append("повтор задачи отключён")
         elif task.recurrence_active:
             period = RECURRENCE_LABELS_RU.get(task.recurrence, task.recurrence)
             if task.recurrence == Recurrence.interval:
                 period = f"каждые {task.recurrence_days} дн."
             when = task.next_run_date.isoformat() if task.next_run_date else "—"
-            changes.append(f"повторение: {period}, следующая {when}")
+            changes.append(f"повтор задачи: {period}, следующая {when}")
         else:
-            changes.append("повторение остановлено")
+            changes.append("повтор задачи остановлен")
 
     _notify_change(db, task, user, changes)
 
@@ -479,7 +479,7 @@ def delete_task(task_id: int, db: Session = Depends(get_db), user: User = Depend
     if not task:
         raise HTTPException(status_code=404, detail="Задача не найдена")
     if not can_delete(task, user):
-        raise HTTPException(status_code=403, detail="Удалить задачу может только создатель или руководство")
+        raise HTTPException(status_code=403, detail="Удалить задачу может только инициатор или руководство")
     # удалить файлы с диска
     for att in task.attachments:
         try:
@@ -594,7 +594,7 @@ def add_comment(
     if not can_comment(task, user):
         raise HTTPException(
             status_code=403,
-            detail="Комментировать могут только ответственные, создатель или руководство",
+            detail="Комментировать могут только ответственные, инициатор или руководство",
         )
     comment = Comment(task_id=task_id, author_id=user.id, text=data.text)
     db.add(comment)

@@ -63,7 +63,7 @@ const TaskModal = (function () {
       const state = task.recurrence_active
         ? `следующая ${U.fmtDate(task.next_run_date)}`
         : "остановлено";
-      recurrenceRow = `<div class="detail-row"><div class="k">Повторение</div><div class="v">${U.esc(label)} · ${U.esc(state)}</div></div>`;
+      recurrenceRow = `<div class="detail-row"><div class="k">Повтор задачи</div><div class="v">${U.esc(label)} · ${U.esc(state)}</div></div>`;
     }
 
     // ---- форма редактирования ----
@@ -89,15 +89,15 @@ const TaskModal = (function () {
       editBlock = `
       <div class="section-title">Редактировать задачу</div>
       <div class="field"><label>Название задачи</label><textarea id="eTitle" rows="1">${U.esc(task.title)}</textarea></div>
-      <div class="field"><label>Задача</label><textarea id="eDesc" rows="4">${U.esc(task.description || "")}</textarea></div>
+      <div class="field"><label>Суть задачи</label><textarea id="eDesc" rows="4">${U.esc(task.description || "")}</textarea></div>
       <div class="field"><label>Реализация задачи</label><textarea id="eStages" rows="5">${U.esc(task.stages || "")}</textarea></div>
       <div class="grid-2">
         <div class="field"><label>Статус</label><select id="eStatus">${statusOpts}</select></div>
-        <div class="field"><label>Тег</label><select id="eTag">${tagOpts}</select></div>
+        <div class="field"><label>Периодичность</label><select id="eTag">${tagOpts}</select></div>
       </div>
       <div class="grid-2">
         <div class="field"><label>Дедлайн</label><input type="date" id="eDeadline" value="${task.deadline ? task.deadline.slice(0, 10) : ""}" /></div>
-        <div class="field"><label>Повторение</label><select id="eRec">${recOpts}</select></div>
+        <div class="field"><label>Повтор задачи</label><select id="eRec">${recOpts}</select></div>
       </div>
       <div class="field ${recValue === "interval" ? "" : "hidden"}" id="eRecDaysWrap">
         <label>Повторять каждые, дней</label>
@@ -146,7 +146,7 @@ const TaskModal = (function () {
 
     const body = `
       <div class="detail-row"><div class="k">Статус</div><div class="v" id="curStatus">${U.statusHtml(task.status)} &nbsp; ${U.tagHtml(task.tag)}</div></div>
-      <div class="detail-row"><div class="k">Поставил задачу</div><div class="v">${U.esc(task.creator.full_name)}, ${U.fmtDate(task.created_at)}</div></div>
+      <div class="detail-row"><div class="k">Инициатор</div><div class="v">${U.esc(task.creator.full_name)}, ${U.fmtDate(task.created_at)}</div></div>
       <div class="detail-row"><div class="k">Ответственные</div><div class="v" id="curAssignees">${assigneesHtml}</div></div>
       <div class="detail-row"><div class="k">Контрагенты</div><div class="v" id="curContractors">${contractorsHtml}</div></div>
       ${
@@ -162,7 +162,7 @@ const TaskModal = (function () {
       <div class="detail-row"><div class="k">Дедлайн</div><div class="v ${deadlineCls}">${U.fmtDate(task.deadline)} — ${U.daysLeftText(task.days_left)}</div></div>
       ${recurrenceRow}
 
-      <div class="section-title">Задача</div>
+      <div class="section-title">Суть задачи</div>
       <div>${multiline(task.description)}</div>
 
       <div class="section-title">Реализация задачи</div>
@@ -185,7 +185,7 @@ const TaskModal = (function () {
                <textarea id="newComment" rows="3" placeholder="Написать комментарий..."></textarea>
                <button class="btn btn-sm" id="addCommentBtn" style="margin-top:6px;">Отправить</button>
              </div>`
-          : `<div class="muted" style="margin-top:8px;">Комментировать могут только ответственные, создатель и руководство.</div>`
+          : `<div class="muted" style="margin-top:8px;">Комментировать могут только ответственные, инициатор и руководство.</div>`
       }
       ${
         canDelete

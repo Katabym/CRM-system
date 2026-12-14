@@ -365,8 +365,8 @@ def describe_task(t: dict) -> str:
     deadline = (t.get("deadline") or "—")[:10]
     text = (
         f"<b>{html_escape(t['title'])}</b>\n"
-        f"Статус: {STATUS_RU.get(t['status'], t['status'])} · Тег: {TAG_RU.get(t['tag'], t['tag'])}\n"
-        f"Поставил: {html_escape(t['creator']['full_name'])}\n"
+            f"Статус: {STATUS_RU.get(t['status'], t['status'])} · Периодичность: {TAG_RU.get(t['tag'], t['tag'])}\n"
+            f"Инициатор: {html_escape(t['creator']['full_name'])}\n"
         f"Ответственные: {html_escape(assignees)}\n"
         f"Дедлайн: {deadline} ({dl})"
     )

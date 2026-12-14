@@ -250,6 +250,22 @@ def _m005_task_mailing(conn: Connection) -> None:
         _add_column(conn, "tasks", column, ddl)
 
 
+def _m006_object_status_rename(conn: Connection) -> None:
+    """Статус объекта «Консервация» переименован в «Не используется»."""
+    if not _table_exists(conn, "project_objects"):
+        return
+    rows = conn.execute(
+        text("select id, status_list from project_objects where status_list like '%Консервация%'")
+    ).fetchall()
+    for obj_id, status_list in rows:
+        parts = [s for s in (status_list or "").split(";") if s]
+        new_parts = ["Не используется" if p == "Консервация" else p for p in parts]
+        conn.execute(
+            text("update project_objects set status_list = :s where id = :i"),
+            {"s": ";".join(new_parts), "i": obj_id},
+        )
+
+
 Migration = tuple[int, str, Callable[[Connection], None]]
 
 MIGRATIONS: list[Migration] = [
@@ -258,6 +274,7 @@ MIGRATIONS: list[Migration] = [
     (3, "tasks: статус assigned + поля регулярности", _m003_task_status_and_recurrence),
     (4, "attachments -> Хранилище", _m004_storage_from_attachments),
     (5, "tasks: поля рассылки", _m005_task_mailing),
+    (6, "статус объекта: Консервация -> Не используется", _m006_object_status_rename),
 ]
 
 

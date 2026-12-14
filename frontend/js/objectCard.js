@@ -3,7 +3,7 @@ const ObjectCard = (function () {
   const KINDS = ["Жилое", "Нежилое", "Иное"];
   const CONDITIONS = ["Стройвариант", "С отделкой", "Меблирован"];
   const MANAGEMENTS = ["Лично", "Через посредника"];
-  const STATUSES = ["Аренда", "Выставлен на продажу", "Консервация"];
+  const STATUSES = ["Аренда", "Выставлен на продажу", "Не используется"];
 
   function collapseKey(pid) { return "crm_obj_collapsed_" + pid; }
   function nl(text) { return text ? U.esc(text).replace(/\n/g, "<br>") : '<span class="muted">—</span>'; }

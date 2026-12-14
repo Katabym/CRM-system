@@ -43,7 +43,7 @@ const Tasks = (function () {
       .join("");
     return `<div class="table-card"><table class="data">
       <thead><tr>
-        <th>Поставил</th><th>Статус</th><th>Тег</th><th>Название задачи</th>
+        <th>Инициатор</th><th>Статус</th><th>Периодичность</th><th>Название задачи</th>
         <th>Ответственный</th>${showProject ? "<th>Проект</th>" : ""}<th>Дедлайн</th>
       </tr></thead><tbody>${rows}</tbody></table></div>`;
   }
@@ -81,10 +81,10 @@ const Tasks = (function () {
       <div class="filters">
         <div class="field"><label>Название</label><input id="fTitle" placeholder="поиск по названию" value="${U.esc(saved.title || "")}"></div>
         <div class="field"><label>Ответственный</label><div id="fAssignee"></div></div>
-        <div class="field"><label>Создатель (ФИО)</label><input id="fCreator" placeholder="ФИО" value="${U.esc(saved.creator || "")}"></div>
+        <div class="field"><label>Инициатор</label><input id="fCreator" placeholder="ФИО" value="${U.esc(saved.creator || "")}"></div>
         ${ctx.scope !== "project" ? `<div class="field"><label>Проект</label><div id="fProject"></div></div>` : ""}
         ${ctx.scope !== "completed" ? `<div class="field"><label>Статус</label><div id="fStatus"></div></div>` : ""}
-        <div class="field"><label>Тег</label><div id="fTag"></div></div>
+        <div class="field"><label>Периодичность</label><div id="fTag"></div></div>
         <div class="field"><label>Дедлайн</label><div id="fDeadline"></div></div>
         <div class="field"><label>Дата постановки с</label><input type="date" id="fFrom" value="${saved.dateFrom || ""}"></div>
         <div class="field"><label>по</label><input type="date" id="fTo" value="${saved.dateTo || ""}"></div>
@@ -227,7 +227,7 @@ const TaskForm = (function () {
     const body = `
       <div class="grid-2">
         <div class="field"><label>Проект</label><select id="tfProject">${projectOptions}</select></div>
-        <div class="field"><label>Тег</label>
+        <div class="field"><label>Периодичность</label>
           <select id="tfTag">
             <option value="normal" selected>Обычная</option>
             <option value="urgent">Срочная</option>
@@ -243,7 +243,7 @@ const TaskForm = (function () {
       </div>
       <div id="tfMail" class="hidden"></div>
       <div class="field"><label>Название задачи *</label><textarea id="tfTitle" rows="1" placeholder="Коротко: что нужно сделать"></textarea></div>
-      <div class="field"><label>Задача</label><textarea id="tfDesc" rows="4" placeholder="Подробное описание задачи"></textarea></div>
+      <div class="field"><label>Суть задачи</label><textarea id="tfDesc" rows="4" placeholder="Подробное описание задачи"></textarea></div>
       <div class="field"><label>Реализация задачи</label><textarea id="tfStages" rows="4" placeholder="Этапы и действия по выполнению"></textarea></div>
       <div class="field"><label>Ответственные (начните вводить ФИО)</label>
         <div class="autocomplete">
@@ -261,7 +261,7 @@ const TaskForm = (function () {
       </div>
       <div class="grid-2">
         <div class="field"><label>Дедлайн</label><input type="date" id="tfDeadline" value="${opts.deadline || ""}" /></div>
-        <div class="field"><label>Повторение</label>
+        <div class="field"><label>Повтор задачи</label>
           <select id="tfRec">
             <option value="none" selected>Не повторяется</option>
             <option value="weekly">Еженедельно</option>
