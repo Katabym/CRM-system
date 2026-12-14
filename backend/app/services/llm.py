@@ -38,19 +38,44 @@ def status() -> dict:
     }
 
 
-def chat(messages: list[dict], temperature: float = 0.2, max_tokens: int = 1500) -> str:
-    """Запрос к модели. Возвращает текст ответа."""
+def _parse_annotations(message: dict) -> list[dict]:
+    """Источники из ответа (Polza/OpenAI annotations → [{url, title}])."""
+    result: list[dict] = []
+    seen: set[str] = set()
+    for ann in message.get("annotations") or []:
+        if not isinstance(ann, dict):
+            continue
+        citation = ann.get("url_citation") or ann
+        url = str(citation.get("url") or "").strip()
+        if not url or url in seen:
+            continue
+        seen.add(url)
+        result.append({"url": url, "title": str(citation.get("title") or url)})
+    return result
+
+
+def chat_full(
+    messages: list[dict],
+    temperature: float = 0.2,
+    max_tokens: int = 1500,
+    *,
+    model: str | None = None,
+    plugins: list[dict] | None = None,
+) -> dict:
+    """Запрос к модели. Возвращает ответ, usage, стоимость и источники."""
     if not is_configured():
         raise LLMNotConfigured("ИИ не настроен")
 
     base = settings.llm_base_url.rstrip("/")
     url = f"{base}/chat/completions"
-    payload = {
-        "model": settings.llm_model,
+    payload: dict = {
+        "model": (model or settings.llm_model).strip(),
         "messages": messages,
         "temperature": temperature,
         "max_tokens": max_tokens,
     }
+    if plugins:
+        payload["plugins"] = plugins
     headers = {
         "Authorization": f"Bearer {settings.llm_api_key}",
         "Content-Type": "application/json",
@@ -95,6 +120,41 @@ def chat(messages: list[dict], temperature: float = 0.2, max_tokens: int = 1500)
                     "ответ. Увеличьте LLM_MAX_TOKENS."
                 )
             raise LLMError("Модель вернула пустой ответ")
-        return content
     except (KeyError, IndexError, ValueError) as exc:
         raise LLMError("Неожиданный ответ модели") from exc
+
+    usage = data.get("usage") or {}
+    cost = 0.0
+    raw_cost = usage.get("cost_rub", usage.get("cost"))
+    try:
+        cost = float(raw_cost) if raw_cost is not None else 0.0
+    except (TypeError, ValueError):
+        cost = 0.0
+    web_searches = 0
+    try:
+        web_searches = int((usage.get("server_tool_use") or {}).get("web_search_requests") or 0)
+    except (TypeError, ValueError):
+        web_searches = 0
+
+    return {
+        "content": content,
+        "usage": usage,
+        "cost": cost,
+        "web_searches": web_searches,
+        "model": payload["model"],
+        "sources": _parse_annotations(message),
+        "finish_reason": choice.get("finish_reason"),
+    }
+
+
+def chat(
+    messages: list[dict],
+    temperature: float = 0.2,
+    max_tokens: int = 1500,
+    *,
+    model: str | None = None,
+) -> str:
+    """Запрос к модели. Возвращает текст ответа."""
+    return chat_full(
+        messages, temperature=temperature, max_tokens=max_tokens, model=model
+    )["content"]

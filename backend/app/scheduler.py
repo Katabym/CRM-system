@@ -118,6 +118,22 @@ def send_due_mailings() -> None:
         db.close()
 
 
+def run_agent_jobs() -> None:
+    """Задания агента: запускаем те, у которых наступила дата (проверка раз в сутки)."""
+    from .services.agent_jobs import run_due_jobs
+
+    db = SessionLocal()
+    try:
+        count = run_due_jobs(db)
+        if count:
+            logger.info("Выполнено заданий агента: %s", count)
+    except Exception as exc:  # noqa: BLE001
+        logger.error("Ошибка выполнения заданий агента: %s", exc)
+        db.rollback()
+    finally:
+        db.close()
+
+
 def start_scheduler() -> None:
     if scheduler.running:
         return
@@ -130,6 +146,9 @@ def start_scheduler() -> None:
     scheduler.add_job(create_recurring_copies, "date", id="recurring_copies_startup")
     # рассылки: каждый день в 09:00 (после проверки дедлайнов)
     scheduler.add_job(send_due_mailings, "cron", hour=9, minute=10, id="due_mailings")
+    # задания агента: раз в сутки в 09:15 и один раз при старте (догоняем пропущенные)
+    scheduler.add_job(run_agent_jobs, "cron", hour=9, minute=15, id="agent_jobs")
+    scheduler.add_job(run_agent_jobs, "date", id="agent_jobs_startup")
     scheduler.start()
     logger.info("Планировщик задач запущен")
 

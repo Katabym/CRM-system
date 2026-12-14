@@ -30,6 +30,7 @@ class UTF8JSONResponse(JSONResponse):
 from .config import BASE_DIR, settings
 from .database import init_db
 from .routers import (
+    agent_jobs,
     ai,
     auth,
     calendar,
@@ -107,6 +108,7 @@ app.include_router(objects.router)
 app.include_router(templates.router)
 app.include_router(messages.router)
 app.include_router(ai.router)
+app.include_router(agent_jobs.router)
 
 
 @app.get("/api/health")

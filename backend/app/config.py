@@ -71,6 +71,11 @@ class Settings(BaseSettings):
     chat_attach_max_mb: int = 10       # максимальный размер одного файла
     chat_attach_total_mb: int = 15     # суммарный размер бинарных вложений в запросе
 
+    # ---- Задания агента по расписанию ----
+    agent_job_max_rub: float = 20.0    # ориентир стоимости одного запуска
+    agent_daily_limit_rub: float = 100.0  # максимум расходов на задания в день
+    agent_report_max_chars: int = 60000   # обрезка отчёта до сохранения
+
     @property
     def data_path(self) -> Path:
         raw = Path(self.data_dir)

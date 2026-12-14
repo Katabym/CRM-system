@@ -148,6 +148,7 @@ class NotificationType(str, enum.Enum):
     mailing_result = "mailing_result"  # результат рассылки
     ai_missing_data = "ai_missing_data"  # ИИ не смог заполнить поля письма
     project_changed = "project_changed"  # проект переименован/удалён
+    agent_report = "agent_report"        # агент подготовил отчёт
 
 
 # Связь многие-ко-многим: ответственные за задачу
@@ -554,3 +555,63 @@ class ExportRecord(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now_msk)
 
     user: Mapped["User"] = relationship()
+
+
+# ---------------------------------------------------------------------------
+# Задания агента (регулярные отчёты по расписанию)
+# ---------------------------------------------------------------------------
+
+class AgentJob(Base):
+    """Задание агенту: собрать/проанализировать информацию и отправить отчёт."""
+
+    __tablename__ = "agent_jobs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(300))
+    prompt: Mapped[str] = mapped_column(Text, default="")
+    # ID модели (пусто — модель из настроек)
+    model: Mapped[str] = mapped_column(String(200), default="")
+    use_web: Mapped[bool] = mapped_column(Boolean, default=True)
+    save_to_storage: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    # расписание: monthly | weekly | interval | once
+    schedule: Mapped[str] = mapped_column(String(20), default="monthly")
+    day_of_month: Mapped[int | None] = mapped_column(Integer, nullable=True)   # 1..28
+    day_of_week: Mapped[int | None] = mapped_column(Integer, nullable=True)    # 1=Пн..7=Вс
+    interval_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    run_date: Mapped[date | None] = mapped_column(Date, nullable=True)          # для once
+    next_run_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+
+    # получатели
+    recipient_user_ids: Mapped[str] = mapped_column(Text, default="")   # JSON [id, ...]
+    recipient_emails: Mapped[str] = mapped_column(Text, default="")     # по одному в строке
+
+    # контекст
+    project_id: Mapped[int | None] = mapped_column(ForeignKey("projects.id"), nullable=True)
+    contractor_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_msk)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    fail_count: Mapped[int] = mapped_column(Integer, default=0)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_status: Mapped[str] = mapped_column(String(30), default="")
+    last_error: Mapped[str] = mapped_column(Text, default="")
+
+
+class AgentRun(Base):
+    """Один запуск задания агента."""
+
+    __tablename__ = "agent_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    job_id: Mapped[int] = mapped_column(
+        ForeignKey("agent_jobs.id", ondelete="CASCADE"), index=True
+    )
+    status: Mapped[str] = mapped_column(String(20), default="ok")  # ok | error
+    report: Mapped[str] = mapped_column(Text, default="")
+    sources: Mapped[str] = mapped_column(Text, default="")         # JSON [{url, title}]
+    cost: Mapped[float] = mapped_column(Float, default=0.0)        # рубли
+    web_searches: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_msk, index=True)

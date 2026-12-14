@@ -586,3 +586,25 @@ table.data tbody tr:last-child td { border-bottom: none; }
 .radio-opt { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; color: var(--text); }
 .radio-opt input { accent-color: var(--green); }
 .inf-badge { display: inline-block; margin-right: 5px; color: var(--accent-warm); font-size: 13px; }
+
+/* ---------- Агент: вкладки и задания ---------- */
+.agent-tabs { display: inline-flex; gap: 4px; margin-left: 14px; }
+.agent-tab { border: 1px solid var(--border); background: var(--bg-panel); color: var(--text); border-radius: 8px; padding: 5px 12px; font-size: 13px; cursor: pointer; }
+.agent-tab:hover { background: var(--bg-hover); }
+.agent-tab.active { background: var(--green); border-color: var(--green); color: #fff; }
+.aj-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.aj-card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px 14px; margin-bottom: 10px; }
+.aj-card.aj-off { opacity: .65; }
+.aj-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.aj-title { font-weight: 700; font-size: 15px; color: var(--green-dark); }
+.aj-tag { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .3px; padding: 2px 7px; border-radius: 999px; background: var(--green-light); color: var(--green-dark); }
+.aj-tag-off { background: #efe8d8; color: #7a6f52; }
+.aj-meta { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--text-muted); margin-bottom: 8px; }
+.aj-error { font-size: 12px; color: var(--red); background: var(--red-light); border-radius: 6px; padding: 4px 8px; margin-bottom: 8px; white-space: pre-wrap; }
+.aj-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.aj-runs { display: flex; flex-direction: column; gap: 8px; }
+.aj-run { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: #fffdf8; }
+.aj-run summary { cursor: pointer; font-size: 12px; }
+.aj-run.error { border-color: var(--red-light); }
+.aj-report { white-space: normal; font-size: 13px; margin-top: 8px; line-height: 1.5; max-height: 420px; overflow-y: auto; }
+.aj-sources { font-size: 12px; margin-top: 8px; color: var(--text-muted); word-break: break-word; }

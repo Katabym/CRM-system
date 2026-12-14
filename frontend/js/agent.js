@@ -1,9 +1,10 @@
-// Вкладка «Агент»: чат с моделью и прикрепление файлов к сообщению
+// Вкладка «Агент»: чат с моделью, прикрепление файлов и задания по расписанию
 const Agent = (function () {
   const STORAGE_KEY = "crm_agent_history";
   let history = [];
   let pendingFiles = [];   // File[] — вложения, ещё не отправленные
   let sending = false;
+  let tab = "chat";
 
   function loadHistory() {
     try { history = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || "[]"); } catch { history = []; }
@@ -92,17 +93,10 @@ const Agent = (function () {
     holder.scrollTop = holder.scrollHeight;
   }
 
-  async function render(container) {
+  // ---------- вкладка «Чат» ----------
+  async function renderChat(body, status) {
     loadHistory();
-    const status = await API.get("/api/ai/status").catch(() => ({ configured: false }));
-
-    container.innerHTML = `
-      <div class="page-head">
-        <h2>Агент</h2>
-        <div class="spacer"></div>
-        <span class="muted" style="font-size:12px">${status.configured ? "модель: " + U.esc(status.model || "") : "ИИ не настроен"}</span>
-        <button class="btn btn-outline btn-sm" id="agentNew">Новый диалог</button>
-      </div>
+    body.innerHTML = `
       ${
         status.configured
           ? ""
@@ -182,13 +176,16 @@ const Agent = (function () {
 
     renderPending();
 
-    document.getElementById("agentNew").addEventListener("click", () => {
-      history = [];
-      pendingFiles = [];
-      renderPending();
-      saveHistory();
-      renderMessages(holder);
-    });
+    const newBtn = document.getElementById("agentNew");
+    if (newBtn) {
+      newBtn.addEventListener("click", () => {
+        history = [];
+        pendingFiles = [];
+        renderPending();
+        saveHistory();
+        renderMessages(holder);
+      });
+    }
 
     clipBtn.addEventListener("click", () => {
       if (!status.configured) { U.toast("ИИ не настроен", true); return; }
@@ -197,7 +194,7 @@ const Agent = (function () {
     fileInput.addEventListener("change", () => addFiles(fileInput.files));
 
     // Перетаскивание файлов на карточку
-    const card = container.querySelector(".agent-card");
+    const card = body.querySelector(".agent-card");
     ["dragover", "dragenter"].forEach((ev) =>
       card.addEventListener(ev, (e) => { e.preventDefault(); card.classList.add("agent-drop"); })
     );
@@ -276,6 +273,310 @@ const Agent = (function () {
         addFiles(items);
       }
     });
+  }
+
+  // ---------- вкладка «Задания» ----------
+  function scheduleText(job) {
+    const wd = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+    if (job.schedule === "monthly") return `Ежемесячно, ${job.day_of_month || 1} числа`;
+    if (job.schedule === "weekly") return `Еженедельно, ${wd[(job.day_of_week || 1) - 1]}`;
+    if (job.schedule === "interval") return `Каждые ${job.interval_days || 1} дн.`;
+    if (job.schedule === "once") return `Однократно, ${U.fmtDate(job.run_date)}`;
+    return job.schedule;
+  }
+
+  async function renderJobs(body, status) {
+    body.innerHTML = '<div class="loader">Загрузка…</div>';
+    let jobs = [];
+    try {
+      jobs = await API.get("/api/agent-jobs");
+    } catch (e) {
+      body.innerHTML = `<div class="empty-state">Не удалось загрузить задания: ${U.esc(e.message)}</div>`;
+      return;
+    }
+    body.innerHTML = `
+      <div class="aj-toolbar">
+        <button class="btn" id="ajAdd">+ Создать задание</button>
+        <span class="muted" style="font-size:12px">Агент выполняет задание по расписанию; проверка — раз в сутки в 09:15 МСК. Отчёт приходит получателям на почту (и в Telegram, если подключён).</span>
+      </div>
+      <div id="ajList"></div>
+    `;
+    document.getElementById("ajAdd").addEventListener("click", () =>
+      openJobForm(null, () => renderJobs(body, status))
+    );
+    renderJobList(document.getElementById("ajList"), jobs, () => renderJobs(body, status));
+  }
+
+  function renderJobList(holder, jobs, reload) {
+    if (!jobs.length) {
+      holder.innerHTML = '<div class="empty-state">Заданий пока нет. Создайте задание — например, «Анализ изменений в законодательстве» раз в месяц.</div>';
+      return;
+    }
+    holder.innerHTML = jobs
+      .map(
+        (job) => `<div class="aj-card ${job.is_active ? "" : "aj-off"}">
+          <div class="aj-head">
+            <div class="aj-title">${U.esc(job.title)}</div>
+            ${job.use_web ? '<span class="aj-tag">веб-поиск</span>' : ""}
+            ${job.save_to_storage ? '<span class="aj-tag">в хранилище</span>' : ""}
+            ${job.is_active ? "" : '<span class="aj-tag aj-tag-off">приостановлено</span>'}
+          </div>
+          <div class="aj-meta">
+            <span>📅 ${U.esc(scheduleText(job))}</span>
+            <span>⏭ следующий запуск: ${job.next_run_date ? U.fmtDate(job.next_run_date) : "—"}</span>
+            <span>🕘 последний: ${
+              job.last_run_at
+                ? U.fmtDateTime(job.last_run_at) + (job.last_status === "error" ? " · ошибка" : " · ок")
+                : "ещё не запускалось"
+            }</span>
+            ${job.project_name ? `<span>📁 ${U.esc(job.project_name)}</span>` : ""}
+            ${job.contractor_name ? `<span>🤝 ${U.esc(job.contractor_name)}</span>` : ""}
+          </div>
+          ${job.last_error ? `<div class="aj-error">${U.esc(job.last_error)}</div>` : ""}
+          <div class="aj-actions">
+            <button class="btn btn-sm btn-warm" data-aj-run="${job.id}">Выполнить сейчас</button>
+            <button class="btn btn-sm btn-outline" data-aj-hist="${job.id}">История</button>
+            <button class="btn btn-sm btn-outline" data-aj-edit="${job.id}">Редактировать</button>
+            <button class="btn btn-sm btn-outline" data-aj-toggle="${job.id}">${job.is_active ? "Приостановить" : "Возобновить"}</button>
+            <button class="btn btn-sm btn-danger" data-aj-del="${job.id}">Удалить</button>
+          </div>
+        </div>`
+      )
+      .join("");
+
+    const byId = {};
+    jobs.forEach((j) => { byId[j.id] = j; });
+
+    holder.querySelectorAll("[data-aj-run]").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        const id = Number(btn.getAttribute("data-aj-run"));
+        const job = byId[id];
+        if (!confirm(`Выполнить задание «${job ? job.title : ""}» сейчас?`)) return;
+        btn.disabled = true;
+        btn.textContent = "Агент работает…";
+        try {
+          const res = await API.post(`/api/agent-jobs/${id}/run`);
+          const r = res.result || {};
+          if (r.ok) {
+            U.toast("Задание выполнено");
+            reload();
+            openHistory(id, job ? job.title : "");
+          } else {
+            U.toast(r.error || "Не удалось выполнить задание", true);
+            reload();
+          }
+        } catch (e) {
+          U.toast(e.message, true);
+          btn.disabled = false;
+          btn.textContent = "Выполнить сейчас";
+        }
+      })
+    );
+    holder.querySelectorAll("[data-aj-hist]").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        const id = Number(btn.getAttribute("data-aj-hist"));
+        const job = byId[id];
+        openHistory(id, job ? job.title : "");
+      })
+    );
+    holder.querySelectorAll("[data-aj-edit]").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        const id = Number(btn.getAttribute("data-aj-edit"));
+        openJobForm(byId[id], reload);
+      })
+    );
+    holder.querySelectorAll("[data-aj-toggle]").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        const id = Number(btn.getAttribute("data-aj-toggle"));
+        const job = byId[id];
+        try {
+          await API.patch(`/api/agent-jobs/${id}`, { is_active: !job.is_active });
+          U.toast(job.is_active ? "Задание приостановлено" : "Задание возобновлено");
+          reload();
+        } catch (e) { U.toast(e.message, true); }
+      })
+    );
+    holder.querySelectorAll("[data-aj-del]").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        const id = Number(btn.getAttribute("data-aj-del"));
+        const job = byId[id];
+        if (!confirm(`Удалить задание «${job ? job.title : ""}» и его историю?`)) return;
+        try {
+          await API.del(`/api/agent-jobs/${id}`);
+          U.toast("Задание удалено");
+          reload();
+        } catch (e) { U.toast(e.message, true); }
+      })
+    );
+  }
+
+  async function openHistory(jobId, title) {
+    let runs = [];
+    try { runs = await API.get(`/api/agent-jobs/${jobId}/runs`); } catch (e) { U.toast(e.message, true); return; }
+    const body = runs.length
+      ? runs
+          .map((r, i) => {
+            const links = (r.sources || [])
+              .filter((s) => /^https?:\/\//i.test(s.url || ""))
+              .map((s) => `<a href="${U.esc(s.url)}" target="_blank" rel="noopener">${U.esc(s.title || s.url)}</a>`)
+              .join(" · ");
+            const head = `${U.fmtDateTime(r.created_at)} · ${r.status === "ok" ? "готово" : "ошибка"}${
+              r.cost ? " · " + Number(r.cost).toFixed(2) + " ₽" : ""
+            }${r.web_searches ? " · поисков: " + r.web_searches : ""}`;
+            return `<details class="aj-run ${r.status}" ${i === 0 ? "open" : ""}>
+              <summary>${head}</summary>
+              ${
+                r.status === "error"
+                  ? `<div class="aj-error">${U.esc(r.error)}</div>`
+                  : `<div class="aj-report">${U.esc(r.report || "").replace(/\n/g, "<br>")}</div>`
+              }
+              ${links ? `<div class="aj-sources">Источники: ${links}</div>` : ""}
+            </details>`;
+          })
+          .join("")
+      : '<div class="muted">Запусков ещё не было.</div>';
+    const handle = Modal.open({
+      title: "История: " + (title || ""),
+      bodyHtml: `<div class="aj-runs">${body}</div>`,
+      wide: true,
+      footerHtml: `<button class="btn btn-outline" data-close>Закрыть</button>`,
+    });
+    handle.modal.querySelector("[data-close]").addEventListener("click", () => handle.close());
+  }
+
+  async function openJobForm(job, onSaved) {
+    const isNew = !job;
+    const [users, contractors] = await Promise.all([
+      API.get("/api/users/active").catch(() => []),
+      API.get("/api/contractors").catch(() => []),
+    ]);
+    const projects = App.getProjects();
+    const projectsOpts = projects
+      .map((p) => `<option value="${p.id}" ${job && job.project_id === p.id ? "selected" : ""}>${U.esc(p.name)}</option>`)
+      .join("");
+    const contractorsOpts = contractors
+      .map((c) => `<option value="${c.id}" ${job && job.contractor_id === c.id ? "selected" : ""}>${U.esc(c.name)}</option>`)
+      .join("");
+    const wd = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+    const curSchedule = job ? job.schedule : "monthly";
+
+    const body = `
+      <div class="field"><label>Название задания *</label><input id="ajTitle" value="${U.esc(job ? job.title : "")}" placeholder="Например: Анализ изменений в законодательстве" /></div>
+      <div class="field"><label>Что собрать / проанализировать</label>
+        <textarea id="ajPrompt" rows="4" placeholder="Опишите поручение: что найти, за какой период, что важно в отчёте">${U.esc(job ? job.prompt || "" : "")}</textarea>
+      </div>
+      <div class="grid-2">
+        <div class="field"><label>Периодичность *</label>
+          <select id="ajSchedule">
+            <option value="monthly" ${curSchedule === "monthly" ? "selected" : ""}>Ежемесячно</option>
+            <option value="weekly" ${curSchedule === "weekly" ? "selected" : ""}>Еженедельно</option>
+            <option value="interval" ${curSchedule === "interval" ? "selected" : ""}>Каждые N дней</option>
+            <option value="once" ${curSchedule === "once" ? "selected" : ""}>Один раз</option>
+          </select>
+        </div>
+        <div class="field" id="ajMonthlyWrap"><label>Число месяца</label><input type="number" id="ajDayOfMonth" min="1" max="28" value="${job && job.day_of_month ? job.day_of_month : 1}" /></div>
+        <div class="field" id="ajWeeklyWrap"><label>День недели</label>
+          <select id="ajDayOfWeek">${wd.map((d, i) => `<option value="${i + 1}" ${job && job.day_of_week === i + 1 ? "selected" : ""}>${d}</option>`).join("")}</select>
+        </div>
+        <div class="field" id="ajIntervalWrap"><label>Каждые N дней</label><input type="number" id="ajIntervalDays" min="1" max="365" value="${job && job.interval_days ? job.interval_days : 30}" /></div>
+        <div class="field" id="ajOnceWrap"><label>Дата запуска</label><input type="date" id="ajRunDate" value="${job && job.run_date ? String(job.run_date).slice(0, 10) : ""}" /></div>
+      </div>
+      <div class="field"><label>Модель</label><input id="ajModel" value="${U.esc(job ? job.model || "" : "")}" placeholder="ID модели (пусто — модель из настроек)" /></div>
+      <div class="grid-2">
+        <div class="field"><label>Проект (контекст, необязательно)</label><select id="ajProject"><option value="">— не выбран —</option>${projectsOpts}</select></div>
+        <div class="field"><label>Контрагент (контекст, необязательно)</label><select id="ajContractor"><option value="">— не выбран —</option>${contractorsOpts}</select></div>
+      </div>
+      <div class="field"><label>Получатели-сотрудники</label><div id="ajUsers"></div></div>
+      <div class="field"><label>Дополнительные адреса (по одному в строке)</label><textarea id="ajEmails" rows="2" placeholder="mail@example.com">${U.esc(job ? job.recipient_emails || "" : "")}</textarea></div>
+      <div class="field"><label><input type="checkbox" id="ajUseWeb" ${!job || job.use_web ? "checked" : ""}> Искать в интернете (веб-поиск, ~0,50 ₽ за поиск)</label></div>
+      <div class="field"><label><input type="checkbox" id="ajSaveStorage" ${job && job.save_to_storage ? "checked" : ""}> Сохранять отчёт в Хранилище</label></div>
+    `;
+
+    const handle = Modal.open({
+      title: isNew ? "Новое задание агента" : "Задание агента",
+      bodyHtml: body,
+      wide: true,
+      footerHtml: `<button class="btn btn-outline" data-close>Отмена</button>
+        <button class="btn" id="ajSave">${isNew ? "Создать" : "Сохранить"}</button>`,
+    });
+    handle.modal.querySelector("[data-close]").addEventListener("click", () => handle.close());
+
+    const msUsers = MultiSelect.create(handle.modal.querySelector("#ajUsers"), {
+      options: users.map((u) => ({ value: String(u.id), label: u.full_name })),
+      selected: (job ? job.recipient_user_ids || [] : []).map(String),
+      placeholder: "Не выбраны",
+    });
+
+    const schedSel = handle.modal.querySelector("#ajSchedule");
+    function syncSchedule() {
+      const v = schedSel.value;
+      ["Monthly", "Weekly", "Interval", "Once"].forEach((w) => {
+        handle.modal.querySelector("#aj" + w + "Wrap").classList.toggle("hidden", v !== w.toLowerCase());
+      });
+    }
+    schedSel.addEventListener("change", syncSchedule);
+    syncSchedule();
+
+    handle.modal.querySelector("#ajSave").addEventListener("click", async () => {
+      const title = handle.modal.querySelector("#ajTitle").value.trim();
+      if (!title) { U.toast("Введите название задания", true); return; }
+      const payload = {
+        title,
+        prompt: handle.modal.querySelector("#ajPrompt").value,
+        schedule: schedSel.value,
+        model: handle.modal.querySelector("#ajModel").value.trim(),
+        use_web: handle.modal.querySelector("#ajUseWeb").checked,
+        save_to_storage: handle.modal.querySelector("#ajSaveStorage").checked,
+        recipient_user_ids: msUsers.value.map(Number),
+        recipient_emails: handle.modal.querySelector("#ajEmails").value,
+        project_id: handle.modal.querySelector("#ajProject").value ? Number(handle.modal.querySelector("#ajProject").value) : null,
+        contractor_id: handle.modal.querySelector("#ajContractor").value ? Number(handle.modal.querySelector("#ajContractor").value) : null,
+        is_active: true,
+      };
+      if (schedSel.value === "monthly") {
+        payload.day_of_month = Number(handle.modal.querySelector("#ajDayOfMonth").value) || 1;
+      } else if (schedSel.value === "weekly") {
+        payload.day_of_week = Number(handle.modal.querySelector("#ajDayOfWeek").value) || 1;
+      } else if (schedSel.value === "interval") {
+        payload.interval_days = Number(handle.modal.querySelector("#ajIntervalDays").value) || 30;
+      } else if (schedSel.value === "once") {
+        payload.run_date = handle.modal.querySelector("#ajRunDate").value || null;
+      }
+      try {
+        if (isNew) await API.post("/api/agent-jobs", payload);
+        else await API.patch("/api/agent-jobs/" + job.id, payload);
+        U.toast(isNew ? "Задание создано" : "Задание сохранено");
+        handle.close();
+        if (onSaved) onSaved();
+      } catch (e) { U.toast(e.message, true); }
+    });
+  }
+
+  // ---------- общая отрисовка вкладки ----------
+  async function render(container) {
+    const status = await API.get("/api/ai/status").catch(() => ({ configured: false }));
+    container.innerHTML = `
+      <div class="page-head">
+        <h2>Агент</h2>
+        <div class="agent-tabs">
+          <button class="agent-tab ${tab === "chat" ? "active" : ""}" data-atab="chat">Чат</button>
+          <button class="agent-tab ${tab === "jobs" ? "active" : ""}" data-atab="jobs">Задания</button>
+        </div>
+        <div class="spacer"></div>
+        <span class="muted" style="font-size:12px">${status.configured ? "модель: " + U.esc(status.model || "") : "ИИ не настроен"}</span>
+        ${tab === "chat" ? '<button class="btn btn-outline btn-sm" id="agentNew">Новый диалог</button>' : ""}
+      </div>
+      <div id="agentTabBody"></div>
+    `;
+    container.querySelectorAll("[data-atab]").forEach((b) =>
+      b.addEventListener("click", () => {
+        tab = b.getAttribute("data-atab");
+        render(container);
+      })
+    );
+    const body = document.getElementById("agentTabBody");
+    if (tab === "jobs") await renderJobs(body, status);
+    else await renderChat(body, status);
   }
 
   return { render };

@@ -489,4 +489,80 @@ class StatsOut(BaseModel):
     by_project: list[dict]
 
 
+# ---------- Задания агента ----------
+class AgentJobOut(BaseModel):
+    id: int
+    title: str
+    prompt: str = ""
+    model: str = ""
+    use_web: bool = True
+    save_to_storage: bool = False
+    schedule: str = "monthly"
+    day_of_month: int | None = None
+    day_of_week: int | None = None
+    interval_days: int | None = None
+    run_date: date | None = None
+    next_run_date: date | None = None
+    recipient_user_ids: list[int] = []
+    recipient_emails: str = ""
+    project_id: int | None = None
+    contractor_id: int | None = None
+    is_active: bool = True
+    created_by: int | None = None
+    created_at: datetime
+    last_run_at: datetime | None = None
+    last_status: str = ""
+    last_error: str = ""
+    project_name: str | None = None
+    contractor_name: str | None = None
+
+
+class AgentJobIn(BaseModel):
+    title: str = Field(min_length=1, max_length=300)
+    prompt: str = ""
+    model: str = ""
+    use_web: bool = True
+    save_to_storage: bool = False
+    schedule: str = "monthly"
+    day_of_month: int | None = Field(default=None, ge=1, le=28)
+    day_of_week: int | None = Field(default=None, ge=1, le=7)
+    interval_days: int | None = Field(default=None, ge=1, le=365)
+    run_date: date | None = None
+    recipient_user_ids: list[int] = []
+    recipient_emails: str = ""
+    project_id: int | None = None
+    contractor_id: int | None = None
+    is_active: bool = True
+
+
+class AgentJobUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=300)
+    prompt: str | None = None
+    model: str | None = None
+    use_web: bool | None = None
+    save_to_storage: bool | None = None
+    schedule: str | None = None
+    day_of_month: int | None = Field(default=None, ge=1, le=28)
+    day_of_week: int | None = Field(default=None, ge=1, le=7)
+    interval_days: int | None = Field(default=None, ge=1, le=365)
+    run_date: date | None = None
+    recipient_user_ids: list[int] | None = None
+    recipient_emails: str | None = None
+    project_id: int | None = None
+    contractor_id: int | None = None
+    is_active: bool | None = None
+
+
+class AgentRunOut(BaseModel):
+    id: int
+    job_id: int
+    status: str = "ok"
+    report: str = ""
+    sources: list[dict] = []
+    cost: float = 0.0
+    web_searches: int = 0
+    error: str = ""
+    created_at: datetime
+
+
 TokenOut.model_rebuild()
