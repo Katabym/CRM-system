@@ -24,6 +24,7 @@ from ..config import settings
 from ..database import get_db
 from ..deps import get_current_user, is_management
 from ..models import (
+    CLOSED_TASK_STATUSES,
     MANAGEMENT_ROLES,
     RECURRENCE_LABELS_RU,
     STATUS_LABELS_RU,
@@ -88,7 +89,7 @@ def _deadline_clause(preset: str, today: date):
         return and_(
             Task.deadline.is_not(None),
             Task.deadline < today,
-            Task.status != TaskStatus.done,
+            Task.status.notin_(list(CLOSED_TASK_STATUSES)),
         )
     if preset == "today":
         return Task.deadline == today
@@ -187,11 +188,14 @@ def list_tasks(
             stmt = stmt.where(
                 or_(Task.creator_id == user.id, Task.assignees.any(User.id == user.id))
             )
-        stmt = stmt.where(Task.status == TaskStatus.done)
+        stmt = stmt.where(
+            Task.status.in_([TaskStatus.done, TaskStatus.cancelled])
+        )
 
     # Скрытие завершённых (кроме вкладки «Завершённые»)
-    if scope != "completed" and not show_completed:
-        stmt = stmt.where(Task.status != TaskStatus.done)
+    # Если статус выбран явно — показываем то, что выбрано.
+    if scope != "completed" and not show_completed and not status:
+        stmt = stmt.where(Task.status.notin_(list(CLOSED_TASK_STATUSES)))
 
     stmt = _apply_filters(
         stmt,
@@ -363,6 +367,7 @@ def update_task(
         "deadline": task.deadline,
         "recurrence": task.recurrence,
         "recurrence_days": task.recurrence_days,
+        "recurrence_active": task.recurrence_active,
     }
     old_assignee_ids = {a.id for a in task.assignees}
 
@@ -381,16 +386,21 @@ def update_task(
         task.completed_at = now_msk()
     if task.status != TaskStatus.done:
         task.completed_at = None
+    if task.status == TaskStatus.cancelled and old["status"] != TaskStatus.cancelled:
+        task.cancelled_at = now_msk()
+    if task.status != TaskStatus.cancelled:
+        task.cancelled_at = None
 
     # Если дедлайн сдвинули — сбросим метку уведомления, чтобы пересчитать
     if "deadline" in fields and task.deadline != old["deadline"]:
         task.last_notified_day = None
 
     # ---- повторение ----
-    if task.recurrence == Recurrence.none:
+    if task.recurrence == Recurrence.none or task.status == TaskStatus.cancelled:
         task.recurrence_active = False
         task.next_run_date = None
-        task.series_id = None
+        if task.recurrence == Recurrence.none:
+            task.series_id = None
     else:
         task.series_id = task.series_id or task.id
         rec_touched = any(k in fields for k in ("recurrence", "recurrence_days", "deadline"))
@@ -461,6 +471,13 @@ def update_task(
             changes.append(f"повтор задачи: {period}, следующая {when}")
         else:
             changes.append("повтор задачи остановлен")
+    elif (
+        task.status == TaskStatus.cancelled
+        and old["status"] != TaskStatus.cancelled
+        and old["recurrence_active"]
+        and task.recurrence != Recurrence.none
+    ):
+        changes.append("повтор задачи остановлен")
 
     _notify_change(db, task, user, changes)
 
@@ -504,6 +521,8 @@ def send_mailing(
         raise HTTPException(status_code=404, detail="Задача не найдена")
     if task.kind != TaskKind.mailing:
         raise HTTPException(status_code=400, detail="Это не задача-рассылка")
+    if task.status == TaskStatus.cancelled:
+        raise HTTPException(status_code=400, detail="Задача снята — рассылка недоступна")
     if not can_edit(task, user):
         raise HTTPException(status_code=403, detail="Недостаточно прав для отправки")
 

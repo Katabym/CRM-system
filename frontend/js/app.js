@@ -18,7 +18,7 @@ const App = (function () {
     const sb = document.getElementById("sidebar");
     let html = "";
     html += navItem("tasks", "Задачи", "🗂️");
-    html += navItem("completed", "Завершённые", "✅");
+    html += navItem("completed", "Завершённые и снятые", "✅");
     html += navItem("calendar", "Календарь", "📅");
     // Проекты (раскрывающаяся группа)
     const projAddBtn = isBoss() ? `<button class="btn btn-sm btn-outline" id="addProjBtn" title="Создать проект" style="padding:2px 8px;margin-left:6px;">+</button>` : "";

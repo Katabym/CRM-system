@@ -5,7 +5,7 @@ const Tasks = (function () {
     const dl = U.daysLeft(t.deadline);
     let cls = "";
     let title = "";
-    if (t.status !== "done" && dl !== null) {
+    if (t.status !== "done" && t.status !== "cancelled" && dl !== null) {
       if (dl < 0) { cls = "deadline-over"; title = `Просрочено на ${-dl} дн.`; }
       else if (dl === 0) { cls = "deadline-soon"; title = "Дедлайн сегодня"; }
       else if (dl <= 2) { cls = "deadline-soon"; title = `Осталось ${dl} дн.`; }
@@ -60,7 +60,7 @@ const Tasks = (function () {
 
   async function render(container, ctx) {
     let title = "Мои задачи";
-    if (ctx.scope === "completed") title = "Завершённые задачи";
+    if (ctx.scope === "completed") title = "Завершённые и снятые задачи";
     else if (ctx.scope === "project") {
       const p = App.getProjects().find((x) => x.id === ctx.projectId);
       title = p ? p.name : "Проект";
@@ -89,7 +89,7 @@ const Tasks = (function () {
         <div class="field"><label>Дата постановки с</label><input type="date" id="fFrom" value="${saved.dateFrom || ""}"></div>
         <div class="field"><label>по</label><input type="date" id="fTo" value="${saved.dateTo || ""}"></div>
         ${ctx.scope === "project" ? `
-        <div class="field checkbox-row"><input type="checkbox" id="fShowDone" ${saved.showDone ? "checked" : ""}><label for="fShowDone" style="font-size:13px;color:var(--text)">Показать завершённые</label></div>` : ""}
+        <div class="field checkbox-row"><input type="checkbox" id="fShowDone" ${saved.showDone ? "checked" : ""}><label for="fShowDone" style="font-size:13px;color:var(--text)">Показать завершённые и снятые</label></div>` : ""}
         <button class="btn btn-outline btn-sm" id="resetFilters">Сбросить</button>
       </div>
       <div id="tableHolder"><div class="loader">Загрузка…</div></div>

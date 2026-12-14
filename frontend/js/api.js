@@ -84,7 +84,7 @@ const U = {
     return `<span class="tag ${tag}"><span class="dot"></span>${U.tagLabel(tag)}</span>`;
   },
   statusLabel(s) {
-    return { assigned: "Назначено", in_progress: "В работе", done: "Завершена" }[s] || s;
+    return { assigned: "Назначено", in_progress: "В работе", done: "Завершена", cancelled: "Задача снята" }[s] || s;
   },
   statusHtml(s) {
     return `<span class="status ${s}">${U.statusLabel(s)}</span>`;
@@ -94,6 +94,7 @@ const U = {
       { value: "assigned", label: "Назначено" },
       { value: "in_progress", label: "В работе" },
       { value: "done", label: "Завершена" },
+      { value: "cancelled", label: "Задача снята" },
     ];
   },
   tagOptions() {

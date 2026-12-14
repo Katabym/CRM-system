@@ -18,6 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import (
+    CLOSED_TASK_STATUSES,
     Comment,
     Contractor,
     Message,
@@ -278,7 +279,7 @@ def send_due_mailings(db: Session) -> int:
     tasks = db.scalars(
         select(Task).where(
             Task.kind == "mailing",
-            Task.status != TaskStatus.done,
+            Task.status.notin_(list(CLOSED_TASK_STATUSES)),
             Task.mailing_template_id.is_not(None),
             Task.deadline.is_not(None),
             Task.deadline <= today,

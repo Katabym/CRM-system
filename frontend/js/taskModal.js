@@ -34,7 +34,8 @@ const TaskModal = (function () {
           .join(" ")
       : '<span class="muted">не указаны</span>';
 
-    const deadlineCls = task.days_left !== null && task.days_left < 0 ? "deadline-over" : "";
+    const isCancelled = task.status === "cancelled";
+    const deadlineCls = !isCancelled && task.days_left !== null && task.days_left < 0 ? "deadline-over" : "";
     const docs = task.documents || [];
     const filesHtml = docs.length
       ? docs
@@ -146,6 +147,7 @@ const TaskModal = (function () {
 
     const body = `
       <div class="detail-row"><div class="k">Статус</div><div class="v" id="curStatus">${U.statusHtml(task.status)} &nbsp; ${U.tagHtml(task.tag)}</div></div>
+      ${task.cancelled_at ? `<div class="detail-row"><div class="k">Снята</div><div class="v">${U.fmtDateTime(task.cancelled_at)}</div></div>` : ""}
       <div class="detail-row"><div class="k">Инициатор</div><div class="v">${U.esc(task.creator.full_name)}, ${U.fmtDate(task.created_at)}</div></div>
       <div class="detail-row"><div class="k">Ответственные</div><div class="v" id="curAssignees">${assigneesHtml}</div></div>
       <div class="detail-row"><div class="k">Контрагенты</div><div class="v" id="curContractors">${contractorsHtml}</div></div>
@@ -159,7 +161,7 @@ const TaskModal = (function () {
           : ""
       }
       <div class="detail-row"><div class="k">Дата постановки</div><div class="v">${U.fmtDate(task.created_at)}</div></div>
-      <div class="detail-row"><div class="k">Дедлайн</div><div class="v ${deadlineCls}">${U.fmtDate(task.deadline)} — ${U.daysLeftText(task.days_left)}</div></div>
+      <div class="detail-row"><div class="k">Дедлайн</div><div class="v ${deadlineCls}">${U.fmtDate(task.deadline)}${isCancelled ? "" : " — " + U.daysLeftText(task.days_left)}</div></div>
       ${recurrenceRow}
 
       <div class="section-title">Суть задачи</div>

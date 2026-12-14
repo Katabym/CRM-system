@@ -1,7 +1,7 @@
 // Сотрудники (руководство/админ)
 const Employees = (function () {
   function taskIsOverdue(t) {
-    if (t.status === "done" || !t.deadline) return false;
+    if (t.status === "done" || t.status === "cancelled" || !t.deadline) return false;
     const dl = U.parseLocal(t.deadline);
     const today = new Date();
     const a = new Date(today.getFullYear(), today.getMonth(), today.getDate());
@@ -124,6 +124,8 @@ const Employees = (function () {
           .map((t) => {
             const mark = t.status === "done"
               ? '<span class="mark-done">✔</span>'
+              : t.status === "cancelled"
+              ? '<span class="muted">✖</span>'
               : t.status === "in_progress"
               ? '<span class="mark-progress">●</span>'
               : '<span class="muted">○</span>';

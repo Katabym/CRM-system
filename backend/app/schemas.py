@@ -298,6 +298,7 @@ class TaskListItem(BaseModel):
     deadline: date | None = None
     created_at: datetime
     completed_at: datetime | None = None
+    cancelled_at: datetime | None = None
     creator: UserShort
     assignees: list[UserShort] = []
     recurrence: Recurrence = Recurrence.none

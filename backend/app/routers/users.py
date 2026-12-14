@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from ..auth import hash_password
 from ..database import get_db
 from ..deps import get_current_user, require_admin, require_management
-from ..models import Role, Task, TaskAssignee, TaskStatus, User, UserStatus
+from ..models import CLOSED_TASK_STATUSES, Role, Task, TaskAssignee, TaskStatus, User, UserStatus
 from ..schemas import (
     RoleUpdate,
     TaskListItem,
@@ -38,7 +38,9 @@ def _user_stats(db: Session, user_id: int) -> dict:
     assigned_ids = select(TaskAssignee.task_id).where(TaskAssignee.user_id == user_id)
     own = (Task.creator_id == user_id) | (Task.id.in_(assigned_ids))
 
-    total = db.scalar(select(func.count(func.distinct(Task.id))).where(own)) or 0
+    total = db.scalar(
+        select(func.count(func.distinct(Task.id))).where(own, Task.status != TaskStatus.cancelled)
+    ) or 0
     closed = db.scalar(
         select(func.count(func.distinct(Task.id))).where(
             own, Task.status == TaskStatus.done, Task.completed_at >= _month_start()
@@ -47,7 +49,7 @@ def _user_stats(db: Session, user_id: int) -> dict:
     overdue = db.scalar(
         select(func.count(func.distinct(Task.id))).where(
             own,
-            Task.status != TaskStatus.done,
+            Task.status.notin_(list(CLOSED_TASK_STATUSES)),
             Task.deadline.is_not(None),
             Task.deadline < today_msk(),
         )

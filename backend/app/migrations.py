@@ -266,6 +266,18 @@ def _m006_object_status_rename(conn: Connection) -> None:
         )
 
 
+def _m007_task_cancelled(conn: Connection) -> None:
+    """Статус «Задача снята»: дата снятия. Тип status уже вмещает значение."""
+    _add_column(conn, "tasks", "cancelled_at", "DATETIME")
+    if "cancelled_at" in _columns(conn, "tasks"):
+        conn.execute(
+            text(
+                "update tasks set cancelled_at = coalesce(completed_at, created_at) "
+                "where status = 'cancelled' and cancelled_at is null"
+            )
+        )
+
+
 Migration = tuple[int, str, Callable[[Connection], None]]
 
 MIGRATIONS: list[Migration] = [
@@ -275,6 +287,7 @@ MIGRATIONS: list[Migration] = [
     (4, "attachments -> Хранилище", _m004_storage_from_attachments),
     (5, "tasks: поля рассылки", _m005_task_mailing),
     (6, "статус объекта: Консервация -> Не используется", _m006_object_status_rename),
+    (7, "tasks: статус «Задача снята» (cancelled_at)", _m007_task_cancelled),
 ]
 
 

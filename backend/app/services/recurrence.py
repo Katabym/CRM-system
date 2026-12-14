@@ -114,6 +114,7 @@ def create_due_copies(db: Session) -> int:
         select(Task).where(
             Task.recurrence != Recurrence.none,
             Task.recurrence_active.is_(True),
+            Task.status != TaskStatus.cancelled,
             Task.next_run_date.is_not(None),
             Task.next_run_date <= today,
         )

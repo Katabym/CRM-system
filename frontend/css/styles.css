@@ -221,6 +221,7 @@ table.data tbody tr:last-child td { border-bottom: none; }
 .status.assigned { background: #efe8d8; color: #7a6f52; }
 .status.in_progress { background: var(--blue-light); color: var(--blue); }
 .status.done { background: var(--green-light); color: var(--green-dark); }
+.status.cancelled { background: #eceae6; color: #8a8375; }
 .deadline-over { color: var(--red); font-weight: 700; }
 .deadline-soon { color: #d9821a; font-weight: 700; background: #fbefdc; border-radius: 4px; }
 

@@ -181,7 +181,7 @@ const Calendar = (function () {
       placed.forEach(({ ev, lane, sc, ec, contLeft, contRight }) => {
         const cls = ["cal-bar", ev.tag];
         if (ev.status === "done") cls.push("done");
-        if (ev.status !== "done" && ev.end < new Date(new Date().toDateString())) cls.push("overdue");
+        if (ev.status !== "done" && ev.status !== "cancelled" && ev.end < new Date(new Date().toDateString())) cls.push("overdue");
         if (contLeft) cls.push("cont-left");
         if (contRight) cls.push("cont-right");
         const title = U.esc(ev.title);

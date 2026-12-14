@@ -27,7 +27,9 @@ def calendar_tasks(
     start = func.date(Task.created_at)
     end = func.coalesce(Task.deadline, start)
 
-    stmt = select(Task).where(and_(start <= date_to, end >= date_from))
+    stmt = select(Task).where(
+        and_(start <= date_to, end >= date_from, Task.status != TaskStatus.cancelled)
+    )
 
     if not is_management(user):
         # работник, юрист, бухгалтер — только свои задачи

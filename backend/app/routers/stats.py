@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..deps import get_current_user, is_management
-from ..models import Project, Task, TaskAssignee, TaskStatus, User
+from ..models import CLOSED_TASK_STATUSES, Project, Task, TaskAssignee, TaskStatus, User
 from ..schemas import StatsOut
 from ..timeutil import today_msk
 
@@ -29,7 +29,9 @@ def stats(db: Session = Depends(get_db), user: User = Depends(get_current_user))
     today = today_msk()
     month_start = datetime(today.year, today.month, 1)
 
-    base = _scope_filter(select(func.count(func.distinct(Task.id))), user)
+    base = _scope_filter(select(func.count(func.distinct(Task.id))), user).where(
+        Task.status != TaskStatus.cancelled
+    )
     total = db.scalar(base) or 0
 
     def count_by_status(status: TaskStatus) -> int:
@@ -46,12 +48,12 @@ def stats(db: Session = Depends(get_db), user: User = Depends(get_current_user))
     done_this_month = db.scalar(done_month_stmt) or 0
 
     overdue_stmt = _scope_filter(select(func.count(func.distinct(Task.id))), user).where(
-        Task.status != TaskStatus.done, Task.deadline < today
+        Task.status.notin_(list(CLOSED_TASK_STATUSES)), Task.deadline < today
     )
     overdue = db.scalar(overdue_stmt) or 0
 
     soon_stmt = _scope_filter(select(func.count(func.distinct(Task.id))), user).where(
-        Task.status != TaskStatus.done,
+        Task.status.notin_(list(CLOSED_TASK_STATUSES)),
         Task.deadline >= today,
         Task.deadline <= today + timedelta(days=2),
     )
@@ -62,7 +64,9 @@ def stats(db: Session = Depends(get_db), user: User = Depends(get_current_user))
     projects = db.scalars(select(Project)).all()
     for p in projects:
         p_total = db.scalar(
-            _scope_filter(select(func.count(func.distinct(Task.id))), user).where(Task.project_id == p.id)
+            _scope_filter(select(func.count(func.distinct(Task.id))), user).where(
+                Task.project_id == p.id, Task.status != TaskStatus.cancelled
+            )
         ) or 0
         p_done = db.scalar(
             _scope_filter(select(func.count(func.distinct(Task.id))), user).where(

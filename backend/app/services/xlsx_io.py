@@ -45,6 +45,7 @@ STATUS_RU = {
     TaskStatus.assigned: "Назначено",
     TaskStatus.in_progress: "В работе",
     TaskStatus.done: "Завершена",
+    TaskStatus.cancelled: "Задача снята",
 }
 TAG_RU = {
     TaskTag.urgent: "Срочная",

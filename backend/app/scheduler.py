@@ -16,7 +16,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from sqlalchemy import select
 
 from .database import SessionLocal
-from .models import NotificationType, Task, TaskStatus, User
+from .models import CLOSED_TASK_STATUSES, NotificationType, Task, TaskStatus, User
 from .services.notifier import notify_user
 from .timeutil import today_msk
 
@@ -34,7 +34,7 @@ def check_deadlines() -> None:
     try:
         tasks = db.scalars(
             select(Task).where(
-                Task.status != TaskStatus.done,
+                Task.status.notin_(list(CLOSED_TASK_STATUSES)),
                 Task.deadline.is_not(None),
                 Task.deadline <= horizon,  # дедлайн в ближайшие 2 дня, сегодня или просрочен
             )

@@ -62,6 +62,13 @@ class TaskStatus(str, enum.Enum):
     assigned = "assigned"       # назначено (дата постановки = created_at)
     in_progress = "in_progress" # в работе
     done = "done"               # завершена
+    cancelled = "cancelled"     # задача снята
+
+
+# Закрытые задачи: не просрочены, не напоминают о себе, не идут в активную работу.
+CLOSED_TASK_STATUSES: frozenset[TaskStatus] = frozenset(
+    {TaskStatus.done, TaskStatus.cancelled}
+)
 
 
 class TaskTag(str, enum.Enum):
@@ -101,6 +108,7 @@ STATUS_LABELS_RU: dict[TaskStatus, str] = {
     TaskStatus.assigned: "Назначено",
     TaskStatus.in_progress: "В работе",
     TaskStatus.done: "Завершена",
+    TaskStatus.cancelled: "Задача снята",
 }
 
 TAG_LABELS_RU: dict[TaskTag, str] = {
@@ -180,6 +188,7 @@ class Task(Base):
     initiator_comment: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now_msk)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     # ---- Регулярные задачи ----
     recurrence: Mapped[Recurrence] = mapped_column(Enum(Recurrence), default=Recurrence.none)

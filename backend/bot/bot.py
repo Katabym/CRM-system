@@ -53,6 +53,7 @@ STATUS_RU = {
     "assigned": "Назначено",
     "in_progress": "В работе",
     "done": "Завершена",
+    "cancelled": "Задача снята",
 }
 TAG_RU = {"urgent": "Срочная", "normal": "Обычная", "regular": "Регулярная"}
 ROLE_RU = {
@@ -322,7 +323,10 @@ async def send_tasks(message: Message):
         return
     kb = InlineKeyboardBuilder()
     for t in tasks:
-        mark = "✅" if t["status"] == "done" else ("●" if t["status"] == "in_progress" else "○")
+        mark = (
+            "✅" if t["status"] == "done"
+            else ("●" if t["status"] == "in_progress" else ("✖" if t["status"] == "cancelled" else "○"))
+        )
         kb.button(text=f"{mark} {t['title'][:45]}", callback_data=f"task:{t['id']}")
     kb.adjust(1)
     await message.answer("Ваши задачи:", reply_markup=kb.as_markup())

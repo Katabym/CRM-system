@@ -67,6 +67,7 @@ def task_detail_dict(task: Task, user: User | None = None) -> dict:
         "stages": task.stages,
         "initiator_comment": task.initiator_comment,
         "completed_at": task.completed_at,
+        "cancelled_at": task.cancelled_at,
         "comments": sorted(task.comments, key=lambda c: c.created_at),
         "attachments": task.attachments,
         "documents": task.documents,
