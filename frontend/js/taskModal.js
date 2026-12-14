@@ -199,8 +199,6 @@ const TaskModal = (function () {
       <div id="filesHolder">${filesHtml}</div>
       ${attachBlock}
 
-      ${editBlock}
-
       <div class="section-title">Комментарии</div>
       <div class="comment-list">${commentsHtml}</div>
       ${
@@ -211,6 +209,7 @@ const TaskModal = (function () {
              </div>`
           : `<div class="muted" style="margin-top:8px;">Комментировать могут только ответственные, инициатор и руководство.</div>`
       }
+      ${editBlock ? `<div style="margin-top:20px;border-top:1px solid var(--border);padding-top:4px;">${editBlock}</div>` : ""}
       ${
         canDelete
           ? `<div style="margin-top:16px;text-align:right;"><button class="btn btn-danger btn-sm" id="delTaskBtn">Удалить задачу</button></div>`
