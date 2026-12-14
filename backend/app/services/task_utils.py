@@ -69,6 +69,9 @@ def task_detail_dict(task: Task, user: User | None = None) -> dict:
         "completed_at": task.completed_at,
         "cancelled_at": task.cancelled_at,
         "comments": sorted(task.comments, key=lambda c: c.created_at),
+        "revisions": sorted(
+            task.revisions, key=lambda r: (r.created_at, r.id), reverse=True
+        ),
         "attachments": task.attachments,
         "documents": task.documents,
         "contractors": task.contractors,

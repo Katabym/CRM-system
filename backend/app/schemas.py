@@ -113,6 +113,17 @@ class CommentOut(BaseModel):
     author: UserShort
 
 
+class TaskRevisionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    field: str
+    label: str = ""
+    old_value: str = ""
+    new_value: str = ""
+    created_at: datetime
+    author: UserShort
+
+
 class AttachmentOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
@@ -314,6 +325,7 @@ class TaskDetail(TaskListItem):
     initiator_comment: str = ""
     completed_at: datetime | None = None
     comments: list[CommentOut] = []
+    revisions: list[TaskRevisionOut] = []
     attachments: list[AttachmentOut] = []
     documents: list[DocumentOut] = []
     contractors: list[ContractorShort] = []

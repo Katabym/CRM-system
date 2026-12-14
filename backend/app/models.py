@@ -124,6 +124,20 @@ RECURRENCE_LABELS_RU: dict[Recurrence, str] = {
     Recurrence.interval: "Каждые N дней",
 }
 
+# Подписи полей в истории изменений задачи
+REVISION_LABELS_RU: dict[str, str] = {
+    "title": "Название задачи",
+    "description": "Суть задачи",
+    "stages": "Реализация задачи",
+    "initiator_comment": "Комментарий инициатора",
+    "status": "Статус",
+    "tag": "Периодичность",
+    "deadline": "Дедлайн",
+    "assignees": "Ответственные",
+    "contractors": "Контрагенты",
+    "recurrence": "Повтор задачи",
+}
+
 
 class NotificationType(str, enum.Enum):
     deadline_soon = "deadline_soon"
@@ -219,6 +233,9 @@ class Task(Base):
     comments: Mapped[list["Comment"]] = relationship(
         back_populates="task", cascade="all, delete-orphan", lazy="selectin"
     )
+    revisions: Mapped[list["TaskRevision"]] = relationship(
+        back_populates="task", cascade="all, delete-orphan", lazy="selectin"
+    )
     attachments: Mapped[list["Attachment"]] = relationship(
         back_populates="task", cascade="all, delete-orphan", lazy="selectin"
     )
@@ -244,6 +261,29 @@ class Comment(Base):
 
     task: Mapped["Task"] = relationship(back_populates="comments")
     author: Mapped["User"] = relationship()
+
+
+class TaskRevision(Base):
+    """История изменений задачи: кто, когда и что поменял."""
+
+    __tablename__ = "task_revisions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    task_id: Mapped[int] = mapped_column(
+        ForeignKey("tasks.id", ondelete="CASCADE"), index=True
+    )
+    author_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    field: Mapped[str] = mapped_column(String(50))
+    old_value: Mapped[str] = mapped_column(Text, default="")
+    new_value: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now_msk)
+
+    task: Mapped["Task"] = relationship(back_populates="revisions")
+    author: Mapped["User"] = relationship()
+
+    @property
+    def label(self) -> str:
+        return REVISION_LABELS_RU.get(self.field, self.field)
 
 
 class Attachment(Base):

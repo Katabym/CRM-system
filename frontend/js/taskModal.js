@@ -18,6 +18,10 @@ const TaskModal = (function () {
     return text ? U.esc(text).replace(/\n/g, "<br>") : '<span class="muted">—</span>';
   }
 
+  function revisionText(value) {
+    return value ? U.esc(value).replace(/\n/g, "<br>") : '<span class="muted">—</span>';
+  }
+
   async function render(task, taskId, opts) {
     const canEdit = !!task.can_edit;
     const canComment = !!task.can_comment;
@@ -57,6 +61,21 @@ const TaskModal = (function () {
           )
           .join("")
       : '<div class="muted">Комментариев пока нет.</div>';
+
+    const revisions = task.revisions || [];
+    const revisionsHtml = revisions.length
+      ? revisions
+          .map(
+            (r) => `<details class="rev">
+              <summary><b>${U.esc(r.label)}</b> · ${U.esc(r.author.full_name)} · ${U.fmtDateTime(r.created_at)}</summary>
+              <div class="rev-cols">
+                <div><div class="muted">Было</div><div class="rev-text">${revisionText(r.old_value)}</div></div>
+                <div><div class="muted">Стало</div><div class="rev-text">${revisionText(r.new_value)}</div></div>
+              </div>
+            </details>`
+          )
+          .join("")
+      : '<span class="muted">Изменений пока не было.</span>';
 
     let recurrenceRow = "";
     if (task.recurrence && task.recurrence !== "none") {
@@ -172,6 +191,9 @@ const TaskModal = (function () {
 
       <div class="section-title">Комментарий инициатора</div>
       <div>${multiline(task.initiator_comment)}</div>
+
+      <div class="section-title">История изменений</div>
+      <div class="rev-list">${revisionsHtml}</div>
 
       <div class="section-title">Документы</div>
       <div id="filesHolder">${filesHtml}</div>

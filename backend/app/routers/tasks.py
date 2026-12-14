@@ -39,6 +39,7 @@ from ..models import (
     Task,
     TaskDocument,
     TaskKind,
+    TaskRevision,
     TaskStatus,
     TaskTag,
     User,
@@ -297,6 +298,47 @@ def _notify_change(
 # Создание / изменение / удаление
 # ---------------------------------------------------------------------------
 
+REVISION_FIELDS: tuple[str, ...] = (
+    "title",
+    "description",
+    "stages",
+    "initiator_comment",
+    "status",
+    "tag",
+    "deadline",
+    "assignees",
+    "contractors",
+    "recurrence",
+)
+
+
+def _recurrence_text(task: Task) -> str:
+    if task.recurrence == Recurrence.none:
+        return RECURRENCE_LABELS_RU.get(Recurrence.none, "Не повторяется")
+    if task.recurrence == Recurrence.interval:
+        text = f"Каждые {task.recurrence_days or '?'} дн."
+    else:
+        text = RECURRENCE_LABELS_RU.get(task.recurrence, task.recurrence.value)
+    if not task.recurrence_active:
+        text += " (остановлено)"
+    return text
+
+
+def _task_snapshot(task: Task) -> dict[str, str]:
+    """Человекочитаемые значения полей для истории изменений."""
+    return {
+        "title": task.title or "",
+        "description": task.description or "",
+        "stages": task.stages or "",
+        "initiator_comment": task.initiator_comment or "",
+        "status": STATUS_LABELS_RU.get(task.status, task.status.value),
+        "tag": TAG_LABELS_RU.get(task.tag, task.tag.value),
+        "deadline": task.deadline.isoformat() if task.deadline else "",
+        "assignees": ", ".join(sorted(a.full_name for a in task.assignees)),
+        "contractors": ", ".join(sorted(c.name for c in task.contractors)),
+        "recurrence": _recurrence_text(task),
+    }
+
 @router.post("", response_model=TaskDetail, status_code=201)
 def create_task(
     data: TaskCreate,
@@ -383,6 +425,7 @@ def update_task(
         "recurrence_active": task.recurrence_active,
     }
     old_assignee_ids = {a.id for a in task.assignees}
+    old_rev = _task_snapshot(task)
 
     for key, value in fields.items():
         setattr(task, key, value)
@@ -426,6 +469,24 @@ def update_task(
 
     db.commit()
     db.refresh(task)
+
+    # ---- история изменений: кто, когда и что поменял ----
+    new_rev = _task_snapshot(task)
+    revisions = [
+        TaskRevision(
+            task_id=task.id,
+            author_id=user.id,
+            field=field,
+            old_value=old_rev.get(field, ""),
+            new_value=new_rev.get(field, ""),
+        )
+        for field in REVISION_FIELDS
+        if old_rev.get(field, "") != new_rev.get(field, "")
+    ]
+    if revisions:
+        db.add_all(revisions)
+        db.commit()
+        db.refresh(task)
 
     # ---- уведомления ----
     changes: list[str] = []
