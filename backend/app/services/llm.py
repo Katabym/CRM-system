@@ -61,6 +61,7 @@ def chat_full(
     *,
     model: str | None = None,
     plugins: list[dict] | None = None,
+    tools: list[dict] | None = None,
 ) -> dict:
     """Запрос к модели. Возвращает ответ, usage, стоимость и источники."""
     if not is_configured():
@@ -76,6 +77,9 @@ def chat_full(
     }
     if plugins:
         payload["plugins"] = plugins
+    if tools:
+        payload["tools"] = tools
+        payload["tool_choice"] = "auto"
     headers = {
         "Authorization": f"Bearer {settings.llm_api_key}",
         "Content-Type": "application/json",
@@ -113,7 +117,8 @@ def chat_full(
                 p.get("text", "") for p in content if isinstance(p, dict)
             )
         content = (content or "").strip()
-        if not content:
+        tool_calls = message.get("tool_calls") or []
+        if not content and not tool_calls:
             if choice.get("finish_reason") == "length":
                 raise LLMError(
                     "Модель израсходовала весь лимит токенов на рассуждения и не дала "
@@ -144,6 +149,8 @@ def chat_full(
         "model": payload["model"],
         "sources": _parse_annotations(message),
         "finish_reason": choice.get("finish_reason"),
+        "tool_calls": tool_calls,
+        "raw_message": message,
     }
 
 

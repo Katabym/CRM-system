@@ -608,3 +608,6 @@ table.data tbody tr:last-child td { border-bottom: none; }
 .aj-run.error { border-color: var(--red-light); }
 .aj-report { white-space: normal; font-size: 13px; margin-top: 8px; line-height: 1.5; max-height: 420px; overflow-y: auto; }
 .aj-sources { font-size: 12px; margin-top: 8px; color: var(--text-muted); word-break: break-word; }
+
+/* ---------- Агент: источники ответа ---------- */
+.agent-used { font-size: 11px; margin-top: 6px; line-height: 1.4; }

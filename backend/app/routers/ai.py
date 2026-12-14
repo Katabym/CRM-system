@@ -6,25 +6,18 @@ import time
 from collections import defaultdict, deque
 
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
+from sqlalchemy.orm import Session
 
 from ..config import settings
+from ..database import get_db
 from ..deps import get_current_user
 from ..models import User
-from ..services import chat_files, llm
+from ..services import agent_chat, chat_files, llm
 
 router = APIRouter(prefix="/api/ai", tags=["ai"])
 
 # ограничение частоты: user_id -> очередь отметок времени
 _hits: dict[int, deque] = defaultdict(deque)
-
-AGENT_SYSTEM_PROMPT = (
-    "Ты — помощник внутри CRM системы задач. Отвечай кратко и по делу, по-русски. "
-    "Данных CRM у тебя нет: если нужны данные, попроси пользователя уточнить или "
-    "подскажи, где их посмотреть в системе. Не выдумывай факты. "
-    "Если к сообщению приложены файлы, их содержимое передаётся вместе с текстом: "
-    "используй его в ответе и ссылайся на конкретные места."
-)
-
 
 def _rate_limit(user: User) -> None:
     limit = max(1, int(settings.agent_rate_limit))
@@ -68,7 +61,11 @@ def ai_status(user: User = Depends(get_current_user)):
 
 
 @router.post("/chat")
-async def ai_chat(request: Request, user: User = Depends(get_current_user)):
+async def ai_chat(
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
     if not llm.is_configured():
         raise HTTPException(status_code=400, detail="ИИ не настроен")
 
@@ -121,16 +118,21 @@ async def ai_chat(request: Request, user: User = Depends(get_current_user)):
     if not history:
         raise HTTPException(status_code=400, detail="Пустой запрос")
 
-    messages = [{"role": "system", "content": AGENT_SYSTEM_PROMPT}] + history
     try:
-        answer = llm.chat(messages, temperature=0.5, max_tokens=max(512, int(settings.llm_max_tokens)))
+        result = agent_chat.answer(
+            db, user, history,
+            temperature=0.5,
+            max_tokens=max(512, int(settings.llm_max_tokens)),
+        )
     except llm.LLMNotConfigured:
         raise HTTPException(status_code=400, detail="ИИ не настроен") from None
     except llm.LLMError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     return {
-        "answer": answer,
+        "answer": result["answer"],
+        "used": result.get("used", []),
+        "mode": result.get("mode", "tools"),
         "attachments": built["attachments"],
         "history_parts": built["history_parts"],
         "warnings": built["warnings"],

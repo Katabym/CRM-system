@@ -75,7 +75,7 @@ const Agent = (function () {
 
   function renderMessages(holder) {
     if (!history.length) {
-      holder.innerHTML = '<div class="empty-state">Напишите первое сообщение модели. Можно приложить файл: PDF, DOCX, XLSX, TXT, картинку или аудио.</div>';
+      holder.innerHTML = '<div class="empty-state">Спросите про задачи, контрагентов, документы или объекты — агент найдёт их в CRM. Можно приложить файл: PDF, DOCX, XLSX, TXT, картинку или аудио.</div>';
       return;
     }
     holder.innerHTML = history
@@ -83,9 +83,13 @@ const Agent = (function () {
         const att = Array.isArray(m.attachments) && m.attachments.length
           ? `<div class="agent-attachments">${attachChips(m.attachments, false)}</div>`
           : "";
+        const used = m.role === "assistant" && Array.isArray(m.used) && m.used.length
+          ? `<div class="agent-used muted">Агент посмотрел: ${m.used.map((x) => U.esc(x)).join(" · ")}</div>`
+          : "";
         return `<div class="agent-msg ${m.role}">
           <div class="agent-role">${m.role === "user" ? "Вы" : "Агент"}</div>
           <div class="agent-text">${U.esc(m.content || "").replace(/\n/g, "<br>")}</div>
+          ${used}
           ${att}
         </div>`;
       })
@@ -242,7 +246,7 @@ const Agent = (function () {
             : filesToSend.map((f) => ({ name: f.name, size: f.size, kind: guessKind(f.name) })),
           parts: Array.isArray(r.history_parts) ? r.history_parts : [],
         });
-        history.push({ role: "assistant", content: r.answer || "" });
+        history.push({ role: "assistant", content: r.answer || "", used: Array.isArray(r.used) ? r.used : [] });
         saveHistory();
         renderMessages(holder);
 
