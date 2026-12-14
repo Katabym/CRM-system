@@ -1,37 +1,47 @@
-// Календарь: сетка месяца, задачи полосами от постановки до дедлайна
+// Календарь дедлайнов: сколько незавершённых дедлайнов у каждого сотрудника в день.
+// Клик по имени — список задач этого сотрудника с дедлайном в этот день.
 const Calendar = (function () {
   const MONTHS = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль",
     "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
-  const MAX_LANES = 3;
+  const MAX_ENTRIES = 4; // сколько имён показываем в клетке дня
 
   let view = { year: 0, month: 0 };
-  let tasks = [];
+  let index = {};      // "ГГГГ-ММ-ДД" -> { ключ сотрудника: { key, userId, name, tasks } }
   let empFilter = [];
-  let selectedDay = null;
   let msEmp = null;
 
-  function dateOnly(value) {
-    const d = U.parseLocal(value);
-    if (!d) return null;
-    return new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  }
   function addDays(d, n) {
     const x = new Date(d);
     x.setDate(x.getDate() + n);
     return x;
   }
-  function difDays(a, b) {
-    return Math.round((a - b) / 86400000);
-  }
   function isNarrow() {
     return window.matchMedia("(max-width: 760px)").matches;
   }
-
   // Понедельник недели, в которую попадает 1-е число
   function gridStart(year, month) {
     const first = new Date(year, month, 1);
     const dow = (first.getDay() + 6) % 7; // 0 = понедельник
     return addDays(first, -dow);
+  }
+
+  // Группировка задач по дате дедлайна и ответственному
+  function buildIndex(tasks) {
+    const result = {};
+    tasks.forEach((t) => {
+      if (!t.deadline) return;
+      const iso = String(t.deadline).slice(0, 10);
+      const day = (result[iso] = result[iso] || {});
+      const assignees = t.assignees && t.assignees.length
+        ? t.assignees
+        : [{ id: null, full_name: "Без ответственного" }];
+      assignees.forEach((a) => {
+        const key = a.id == null ? "none" : String(a.id);
+        if (!day[key]) day[key] = { key, userId: a.id, name: a.full_name, tasks: [] };
+        day[key].tasks.push(t);
+      });
+    });
+    return result;
   }
 
   async function render(container) {
@@ -46,7 +56,7 @@ const Calendar = (function () {
 
     container.innerHTML = `
       <div class="page-head">
-        <h2>Календарь</h2>
+        <h2>Календарь дедлайнов</h2>
         <div class="spacer"></div>
         <button class="btn" id="calAdd">+ Создать задачу</button>
       </div>
@@ -63,7 +73,7 @@ const Calendar = (function () {
           ${["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].map((d) => `<span>${d}</span>`).join("")}
         </div>
         <div class="cal-weeks" id="calWeeks"><div class="loader">Загрузка…</div></div>
-        <div class="cal-daylist" id="calDayList"></div>
+        <div class="cal-legend muted">В клетке дня — сотрудник и число незавершённых задач с дедлайном в этот день. Нажмите на имя, чтобы увидеть задачи.</div>
       </div>
     `;
 
@@ -83,13 +93,12 @@ const Calendar = (function () {
       const d = new Date();
       view.year = d.getFullYear();
       view.month = d.getMonth();
-      selectedDay = U.isoDate(d);
       load();
     });
     document.getElementById("calAdd").addEventListener("click", () =>
       TaskForm.open({
         projectId: App.getProjects()[0] && App.getProjects()[0].id,
-        deadline: selectedDay || U.isoDate(new Date()),
+        deadline: U.isoDate(new Date()),
         onSaved: load,
       })
     );
@@ -110,107 +119,93 @@ const Calendar = (function () {
   async function load() {
     const start = gridStart(view.year, view.month);
     const end = addDays(start, 41);
-    document.getElementById("calTitle").textContent = `${MONTHS[view.month]} ${view.year}`;
+    const titleEl = document.getElementById("calTitle");
+    if (titleEl) titleEl.textContent = `${MONTHS[view.month]} ${view.year}`;
 
     const params = new URLSearchParams();
     params.set("from", U.isoDate(start));
     params.set("to", U.isoDate(end));
     (empFilter || []).forEach((v) => params.append("user_id", v));
 
-    tasks = (await API.get("/api/calendar?" + params.toString())).map((t) => {
-      const s = dateOnly(t.created_at) || new Date();
-      const e = t.deadline ? dateOnly(t.deadline) : s;
-      return Object.assign({}, t, { start: s, end: e < s ? s : e });
-    });
-
+    let tasks = [];
+    try {
+      tasks = await API.get("/api/calendar/deadlines?" + params.toString());
+    } catch (e) {
+      U.toast("Не удалось загрузить календарь", true);
+    }
+    index = buildIndex(tasks || []);
     renderGrid(start);
-    renderDayList();
   }
 
-  // ---- сетка ----
+  // ---- сетка месяца ----
   function renderGrid(start) {
     const holder = document.getElementById("calWeeks");
+    if (!holder) return;
     const todayIso = U.isoDate(new Date());
     let html = "";
     for (let w = 0; w < 6; w++) {
       const weekStart = addDays(start, w * 7);
-      const days = [...Array(7)].map((_, i) => addDays(weekStart, i));
-      const events = tasks
-        .filter((t) => t.start <= days[6] && t.end >= days[0])
-        .sort((a, b) => a.start - b.start || b.end - a.end);
-
-      // раскладка по строкам
-      const laneEnd = [];
-      const placed = [];
-      const overflow = new Array(7).fill(0);
-      events.forEach((ev) => {
-        const sc = Math.max(0, difDays(ev.start, weekStart));
-        const ec = Math.min(6, difDays(ev.end, weekStart));
-        let lane = 0;
-        while (lane < laneEnd.length && laneEnd[lane] >= sc) lane++;
-        if (lane >= laneEnd.length) laneEnd.push(-1);
-        laneEnd[lane] = ec;
-        if (lane < MAX_LANES) {
-          placed.push({ ev, lane, sc, ec, contLeft: ev.start < weekStart, contRight: ev.end > days[6] });
-        } else {
-          for (let c = sc; c <= ec; c++) overflow[c] += 1;
-        }
-      });
-
-      const lanes = Math.max(1, Math.min(MAX_LANES, laneEnd.length));
-      const rows = `24px repeat(${lanes}, minmax(26px, auto))`;
-
-      let week = `<div class="cal-week" style="grid-template-rows:${rows}">`;
-      days.forEach((d, i) => {
+      html += '<div class="cal-week">';
+      for (let i = 0; i < 7; i++) {
+        const d = addDays(weekStart, i);
         const iso = U.isoDate(d);
         const other = d.getMonth() !== view.month;
+        const day = index[iso] || {};
+        const entries = Object.values(day).sort((a, b) => a.name.localeCompare(b.name, "ru"));
+        const distinctTasks = new Set();
+        entries.forEach((e) => e.tasks.forEach((t) => distinctTasks.add(t.id)));
+        const total = distinctTasks.size;
+
         const cls = ["cal-daycol"];
         if (other) cls.push("other");
         if (iso === todayIso) cls.push("today");
-        if (iso === selectedDay) cls.push("selected");
-        // точки для узкого экрана
-        const dayTasks = tasks.filter((t) => t.start <= d && t.end >= d);
-        const dots = dayTasks.slice(0, 4).map((t) => `<i class="cal-dot ${t.tag}"></i>`).join("");
-        week += `<div class="${cls.join(" ")}" data-date="${iso}" style="grid-column:${i + 1}">
-          <span class="cal-num">${d.getDate()}</span>
-          ${overflow[i] ? `<span class="cal-more">+${overflow[i]}</span>` : ""}
-          <span class="cal-dots">${dots}</span>
-        </div>`;
-      });
+        if (entries.length) cls.push("has");
 
-      placed.forEach(({ ev, lane, sc, ec, contLeft, contRight }) => {
-        const cls = ["cal-bar", ev.tag];
-        if (ev.status === "done") cls.push("done");
-        if (ev.status !== "done" && ev.status !== "cancelled" && ev.end < new Date(new Date().toDateString())) cls.push("overdue");
-        if (contLeft) cls.push("cont-left");
-        if (contRight) cls.push("cont-right");
-        const title = U.esc(ev.title);
-        week += `<div class="${cls.join(" ")}" data-task="${ev.id}"
-          style="grid-column:${sc + 1} / ${ec + 2}; grid-row:${lane + 2}"
-          title="${title}">${title}</div>`;
-      });
-      week += "</div>";
-      html += week;
+        const entriesHtml = entries
+          .slice(0, MAX_ENTRIES)
+          .map(
+            (e) => `<div class="cal-entry" data-date="${iso}" data-uid="${e.key}" title="${U.esc(e.name)} — дедлайнов: ${e.tasks.length}">
+              <span class="cal-ename">${U.esc(e.name)}</span><span class="cal-ecount">${e.tasks.length}</span>
+            </div>`
+          )
+          .join("");
+        const moreHtml =
+          entries.length > MAX_ENTRIES
+            ? `<div class="cal-morelink" data-date="${iso}">ещё ${entries.length - MAX_ENTRIES}</div>`
+            : "";
+
+        html += `<div class="${cls.join(" ")}" data-date="${iso}">
+          <div class="cal-dayhead">
+            <span class="cal-daynum">${d.getDate()}</span>
+            ${total ? `<span class="cal-total" title="Задач с дедлайном в этот день: ${total}">${total}</span>` : ""}
+          </div>
+          <div class="cal-entries">${entriesHtml}${moreHtml}</div>
+        </div>`;
+      }
+      html += "</div>";
     }
     holder.innerHTML = html;
 
-    // клики
-    holder.querySelectorAll(".cal-daycol").forEach((el) => {
-      el.addEventListener("click", () => onDayClick(el.getAttribute("data-date")));
-    });
-    holder.querySelectorAll(".cal-bar").forEach((el) => {
+    holder.querySelectorAll(".cal-entry").forEach((el) =>
       el.addEventListener("click", (e) => {
         e.stopPropagation();
-        TaskModal.openTask(Number(el.getAttribute("data-task")), { onDeleted: load });
-      });
-    });
+        openDay(el.getAttribute("data-date"), el.getAttribute("data-uid"));
+      })
+    );
+    holder.querySelectorAll(".cal-morelink").forEach((el) =>
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openDay(el.getAttribute("data-date"), null);
+      })
+    );
+    holder.querySelectorAll(".cal-daycol").forEach((el) =>
+      el.addEventListener("click", () => onDayClick(el.getAttribute("data-date")))
+    );
   }
 
   function onDayClick(iso) {
-    selectedDay = iso;
     if (isNarrow()) {
-      renderGrid(gridStart(view.year, view.month));
-      renderDayList();
+      openDay(iso, null);
     } else {
       TaskForm.open({
         projectId: App.getProjects()[0] && App.getProjects()[0].id,
@@ -220,42 +215,53 @@ const Calendar = (function () {
     }
   }
 
-  // ---- список задач выбранного дня (узкий экран) ----
-  function renderDayList() {
-    const holder = document.getElementById("calDayList");
-    if (!selectedDay) {
-      holder.innerHTML = "";
+  // ---- список задач на день (по сотруднику или все) ----
+  function openDay(iso, userKey) {
+    const day = index[iso] || {};
+    let keys = Object.keys(day);
+    if (userKey !== null && userKey !== undefined) {
+      keys = keys.filter((k) => k === String(userKey));
+    }
+    keys.sort((a, b) => day[a].name.localeCompare(day[b].name, "ru"));
+    if (!keys.length) {
+      U.toast("На этот день дедлайнов нет");
       return;
     }
-    const d = dateOnly(selectedDay);
-    const list = tasks.filter((t) => t.start <= d && t.end >= d);
-    const rows = list.length
-      ? list
+
+    const groupsHtml = keys
+      .map((k) => {
+        const g = day[k];
+        const rows = g.tasks
           .map(
             (t) => `<div class="emp-task-row" data-task="${t.id}">
-              <div class="left"><span class="cal-dot ${t.tag}"></span> <span>${U.esc(t.title)}</span> ${U.statusHtml(t.status)}</div>
-              <span class="muted">${U.fmtDate(t.deadline)}</span>
+              <div class="left"><span>${U.esc(t.title)}</span> ${U.statusHtml(t.status)}</div>
+              <span class="muted">${t.project ? U.esc(t.project.name) : ""}</span>
             </div>`
           )
-          .join("")
-      : '<div class="muted">На этот день задач нет.</div>';
-    holder.innerHTML = `
-      <div class="cal-daylist-head">
-        <div class="section-title" style="margin:0">${U.fmtDate(selectedDay)}</div>
-        <div class="spacer"></div>
-        <button class="btn btn-sm" id="calDayAdd">+ Задача на этот день</button>
-      </div>
-      <div class="comment-list" style="max-height:none">${rows}</div>
-    `;
-    holder.querySelector("#calDayAdd").addEventListener("click", () =>
-      TaskForm.open({
-        projectId: App.getProjects()[0] && App.getProjects()[0].id,
-        deadline: selectedDay,
-        onSaved: load,
+          .join("");
+        return `<div class="section-title" style="margin-top:12px">${U.esc(g.name)} <span class="muted" style="font-weight:400">· ${g.tasks.length}</span></div>
+          <div class="comment-list" style="max-height:none">${rows}</div>`;
       })
-    );
-    holder.querySelectorAll("[data-task]").forEach((el) =>
-      el.addEventListener("click", () => TaskModal.openTask(Number(el.getAttribute("data-task")), { onDeleted: load }))
+      .join("");
+
+    const onlyOne = userKey !== null && userKey !== undefined && keys.length === 1;
+    const title = onlyOne
+      ? `${day[keys[0]].name} · дедлайны ${U.fmtDate(iso)}`
+      : `Дедлайны на ${U.fmtDate(iso)}`;
+
+    const handle = Modal.open({
+      title,
+      bodyHtml: groupsHtml,
+      wide: true,
+      footerHtml: `<button class="btn btn-outline" data-close>Закрыть</button>`,
+    });
+    handle.modal.querySelector("[data-close]").addEventListener("click", () => handle.close());
+    handle.modal.querySelectorAll("[data-task]").forEach((el) =>
+      el.addEventListener("click", () => {
+        const id = Number(el.getAttribute("data-task"));
+        handle.close();
+        TaskModal.openTask(id, { onDeleted: load });
+      })
     );
   }
 

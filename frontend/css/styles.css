@@ -553,3 +553,30 @@ table.data tbody tr:last-child td { border-bottom: none; }
 
 .hidden { display: none !important; }
 .loader { padding: 30px; text-align: center; color: var(--text-muted); }
+
+/* ---------- Календарь дедлайнов ---------- */
+.cal-daycol { padding: 4px 5px 5px; display: flex; flex-direction: column; gap: 2px; }
+.cal-daycol.has { background: #fffdf6; }
+.cal-dayhead { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.cal-daynum { font-size: 12px; font-weight: 600; }
+.cal-daycol.other .cal-daynum { color: var(--text-muted); }
+.cal-daycol.today .cal-daynum { background: var(--green); color: #fff; border-radius: 999px; padding: 0 6px; }
+.cal-total { display: none; font-size: 11px; font-weight: 700; color: var(--green-dark); }
+.cal-entries { display: flex; flex-direction: column; gap: 1px; }
+.cal-entry {
+  display: flex; align-items: center; justify-content: space-between; gap: 4px;
+  font-size: 11px; line-height: 1.35; padding: 1px 5px; border-radius: 5px;
+  cursor: pointer; background: var(--green-light); color: var(--green-dark);
+}
+.cal-entry:hover { background: var(--green); color: #fff; }
+.cal-ename { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-ecount { font-weight: 700; flex-shrink: 0; }
+.cal-morelink { font-size: 10px; color: var(--text-muted); cursor: pointer; padding-left: 2px; }
+.cal-morelink:hover { color: var(--green-dark); text-decoration: underline; }
+.cal-legend { font-size: 11px; margin-top: 8px; }
+@media (max-width: 760px) {
+  .cal-daycol { min-height: 46px; }
+  .cal-entries { display: none; }
+  .cal-total { display: inline; }
+  .cal-daycol.has { background: #fff3cf; }
+}
