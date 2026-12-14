@@ -108,7 +108,8 @@ const Contractors = (function () {
       ? '<div class="muted">Документы можно добавить после сохранения карточки.</div>'
       : `<div id="cDocs"><div class="loader">Загрузка…</div></div>
          <div class="field" style="margin-top:8px"><input type="file" id="cDocFile" multiple />
-         <button class="btn btn-sm" id="cDocUpload" style="margin-top:6px">Загрузить документы</button></div>`;
+         <button class="btn btn-sm" id="cDocUpload" style="margin-top:6px">Загрузить документы</button>
+         <button class="btn btn-sm btn-outline" id="cDocPick" style="margin-top:6px">Выбрать из Хранилища</button></div>`;
 
     const tasksBlock = isNew
       ? ""
@@ -221,20 +222,23 @@ const Contractors = (function () {
 
       // документы
       const docsHolder = m.querySelector("#cDocs");
-      try {
-        const docs = await API.get(`/api/contractors/${id}/documents`);
-        docsHolder.innerHTML = docs.length
-          ? docs
-              .map(
-                (d) => `<div class="doc-row"><a href="#" data-doc="${d.id}">📄 ${U.esc(d.filename)}</a>
-                  <span class="muted">(${Math.round((d.size || 0) / 1024)} КБ)</span></div>`
-              )
-              .join("")
-          : '<span class="muted">документов нет</span>';
-        docsHolder.querySelectorAll("[data-doc]").forEach((a) =>
-          a.addEventListener("click", (e) => { e.preventDefault(); Storage.openDocument(Number(a.getAttribute("data-doc"))); })
-        );
-      } catch { docsHolder.innerHTML = '<span class="muted">не удалось загрузить</span>'; }
+      async function loadDocs() {
+        try {
+          const docs = await API.get(`/api/contractors/${id}/documents`);
+          docsHolder.innerHTML = docs.length
+            ? docs
+                .map(
+                  (d) => `<div class="doc-row"><a href="#" data-doc="${d.id}">📄 ${U.esc(d.filename)}</a>
+                    <span class="muted">(${Math.round((d.size || 0) / 1024)} КБ)</span></div>`
+                )
+                .join("")
+            : '<span class="muted">документов нет</span>';
+          docsHolder.querySelectorAll("[data-doc]").forEach((a) =>
+            a.addEventListener("click", (e) => { e.preventDefault(); Storage.openDocument(Number(a.getAttribute("data-doc"))); })
+          );
+        } catch (e) { docsHolder.innerHTML = '<span class="muted">не удалось загрузить</span>'; }
+      }
+      await loadDocs();
 
       m.querySelector("#cDocUpload").addEventListener("click", async () => {
         const input = m.querySelector("#cDocFile");
@@ -246,18 +250,19 @@ const Contractors = (function () {
         try {
           await API.postForm("/api/documents", fd);
           U.toast("Документы загружены");
-          const docs = await API.get(`/api/contractors/${id}/documents`);
-          docsHolder.innerHTML = docs
-            .map(
-              (d) => `<div class="doc-row"><a href="#" data-doc="${d.id}">📄 ${U.esc(d.filename)}</a>
-                <span class="muted">(${Math.round((d.size || 0) / 1024)} КБ)</span></div>`
-            )
-            .join("");
-          docsHolder.querySelectorAll("[data-doc]").forEach((a) =>
-            a.addEventListener("click", (e) => { e.preventDefault(); Storage.openDocument(Number(a.getAttribute("data-doc"))); })
-          );
+          await loadDocs();
         } catch (e) { U.toast(e.message, true); }
       });
+
+      m.querySelector("#cDocPick").addEventListener("click", () =>
+        Storage.pickDocument(async (docId) => {
+          try {
+            await API.patch("/api/documents/" + docId, { contractor_id: id });
+            U.toast("Документ прикреплён к контрагенту");
+            await loadDocs();
+          } catch (e) { U.toast(e.message, true); }
+        })
+      );
 
       // задачи
       const tHolder = m.querySelector("#cTasks");

@@ -41,10 +41,10 @@ def clip_text(text: str, limit: int = TELEGRAM_CLIP) -> str:
 # Email
 # ---------------------------------------------------------------------------
 
-def send_email(to_email: str | None, subject: str, body: str) -> str:
+def send_email(to_email: str | None, subject: str, body: str, attachments=None) -> str:
     if not to_email:
         return STATUS_SKIPPED
-    ok = _send_email_raw(to_email, subject, body)
+    ok = _send_email_raw(to_email, subject, body, attachments=attachments)
     if not ok:
         return STATUS_ERROR
     if settings.mail_mode == "smtp" and settings.smtp_host:

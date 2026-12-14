@@ -438,6 +438,7 @@ const TaskModal = (function () {
               <div class="detail-row"><div class="k">Получатель</div><div class="v">${U.esc(r.recipient || "—")}</div></div>
               <div class="detail-row"><div class="k">Канал</div><div class="v">${U.esc(r.channel)}</div></div>
               <div class="detail-row"><div class="k">Всего получателей</div><div class="v">${r.recipients_total}</div></div>
+              ${(r.attachments || []).length ? `<div class="detail-row"><div class="k">Вложения</div><div class="v">${(r.attachments || []).map((n) => U.esc(n)).join(", ")}</div></div>` : ""}
               ${aiNote}
               ${missing}
               <div class="section-title">Тема</div><div>${U.esc(r.subject || "—")}</div>

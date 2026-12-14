@@ -677,6 +677,7 @@ def preview_mailing(
         "missing": missing,
         "recipients_total": len(recipients),
         "ai_used": ai_used,
+        "attachments": [d.filename for d in task.documents],
     }
 
 

@@ -301,6 +301,41 @@ def _m008_project_folders(conn: Connection) -> None:
             )
 
 
+def _m009_project_root_folders(conn: Connection) -> None:
+    """Создать корневую папку объекта для каждого проекта, у которого её нет."""
+    if not _table_exists(conn, "projects") or not _table_exists(conn, "folders"):
+        return
+    projects = conn.execute(text("select id, name from projects")).fetchall()
+    for pid, name in projects:
+        linked = conn.execute(
+            text("select id from folders where project_id = :p and parent_id is null limit 1"),
+            {"p": pid},
+        ).fetchone()
+        if linked:
+            continue
+        # может, уже есть корневая папка с таким названием без привязки
+        same = conn.execute(
+            text(
+                "select id from folders where project_id is null and parent_id is null "
+                "and name = :n order by id limit 1"
+            ),
+            {"n": name},
+        ).fetchone()
+        if same:
+            conn.execute(
+                text("update folders set project_id = :p where id = :f"),
+                {"p": pid, "f": same[0]},
+            )
+        else:
+            conn.execute(
+                text(
+                    "insert into folders (name, parent_id, project_id, created_by, created_at) "
+                    "values (:n, null, :p, null, :t)"
+                ),
+                {"n": name, "p": pid, "t": datetime.now()},
+            )
+
+
 Migration = tuple[int, str, Callable[[Connection], None]]
 
 MIGRATIONS: list[Migration] = [
@@ -312,6 +347,7 @@ MIGRATIONS: list[Migration] = [
     (6, "статус объекта: Консервация -> Не используется", _m006_object_status_rename),
     (7, "tasks: статус «Задача снята» (cancelled_at)", _m007_task_cancelled),
     (8, "folders: привязка корневой папки к проекту", _m008_project_folders),
+    (9, "folders: корневая папка объекта для каждого проекта", _m009_project_root_folders),
 ]
 
 

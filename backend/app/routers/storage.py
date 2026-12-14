@@ -46,6 +46,7 @@ def _folder_out(db: Session, folder: Folder) -> FolderOut:
         id=folder.id,
         name=folder.name,
         parent_id=folder.parent_id,
+        project_id=folder.project_id,
         documents_count=docs,
         children_count=kids,
     )
@@ -213,6 +214,9 @@ def update_document(
     fields = data.model_dump(exclude_unset=True)
     if "filename" in fields and fields["filename"]:
         fields["filename"] = fields["filename"].strip()
+    if "folder_id" in fields and fields["folder_id"] is not None:
+        if not db.get(Folder, fields["folder_id"]):
+            raise HTTPException(status_code=404, detail="Папка не найдена")
     for key, value in fields.items():
         setattr(doc, key, value)
     db.commit()

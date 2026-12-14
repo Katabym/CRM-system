@@ -33,6 +33,7 @@ from ..models import (
 from ..timeutil import now_msk, today_msk
 from . import channels
 from .notifier import notify_users
+from .storage_files import resolve_stored
 from .templating import build_context, render
 
 logger = logging.getLogger("crm.mailing")
@@ -104,6 +105,16 @@ def _ai_fill(db: Session, task: Task, contractor, missing: list[str]) -> dict[st
         return {}
 
 
+def task_attachments(task: Task) -> list[tuple]:
+    """Файлы документов, прикреплённых к задаче (для вложений в письмо)."""
+    result: list[tuple] = []
+    for doc in task.documents:
+        path = resolve_stored(doc)
+        if path:
+            result.append((path, doc.filename))
+    return result
+
+
 def send_task(db: Session, task: Task, actor_id: int | None = None) -> dict:
     """Разослать письма по задаче. Возвращает сводку."""
     template = db.get(MessageTemplate, task.mailing_template_id) if task.mailing_template_id else None
@@ -124,6 +135,7 @@ def send_task(db: Session, task: Task, actor_id: int | None = None) -> dict:
         return {"ok": False, "error": "Нет получателей", "sent": 0, "failed": 0}
 
     done = _already_done(db, task.id, channel)
+    attachments = task_attachments(task) if channel == "email" else []
 
     sent = 0
     failed = 0
@@ -200,7 +212,7 @@ def send_task(db: Session, task: Task, actor_id: int | None = None) -> dict:
         elif channel == "sms":
             result = channels.send_sms(address, body)
         else:
-            result = channels.send_email(address, subject or "CRM", body)
+            result = channels.send_email(address, subject or "CRM", body, attachments=attachments)
 
         if channels.is_sent(result):
             status = MessageStatus.sent if result == channels.STATUS_SENT else MessageStatus.logged

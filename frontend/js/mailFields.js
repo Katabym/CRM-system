@@ -58,6 +58,7 @@ const MailFields = (function () {
         </div>
       </div>
       <div id="mfVarsWrap"></div>
+      <div class="muted" style="font-size:12px">Документы, прикреплённые к задаче, отправляются вложением к письму (для канала «Почта»).</div>
     `;
 
     const tplSel = host.querySelector("#mfTemplate");

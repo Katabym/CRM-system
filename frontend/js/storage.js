@@ -316,29 +316,75 @@ const Storage = (function () {
   }
 
   // ---------- карточка документа ----------
+  function folderPath(id) {
+    const byId = {};
+    (folders || []).forEach((f) => { byId[f.id] = f; });
+    const parts = [];
+    let cur = byId[id];
+    let guard = 0;
+    while (cur && guard++ < 50) {
+      parts.unshift(cur.name);
+      cur = byId[cur.parent_id];
+    }
+    return parts.join(" / ");
+  }
+
   async function openDocument(id) {
     const d = await API.get("/api/documents/" + id).catch(() => null);
     if (!d) { U.toast("Документ не найден", true); return; }
+    if (!folders.length) {
+      try { folders = await API.get("/api/folders"); } catch (e) { folders = []; }
+    }
+    const folderOpts = folders
+      .slice()
+      .sort((a, b) => folderPath(a.id).localeCompare(folderPath(b.id), "ru"))
+      .map(
+        (f) => `<option value="${f.id}" ${String(d.folder_id) === String(f.id) ? "selected" : ""}>${U.esc(folderPath(f.id))}</option>`
+      )
+      .join("");
+    const isRoot = d.folder_id === null || d.folder_id === undefined;
     const body = `
-      <div class="detail-row"><div class="k">Название</div><div class="v">${U.esc(d.filename)}</div></div>
       <div class="detail-row"><div class="k">Размер</div><div class="v">${fmtSize(d.size)}</div></div>
       <div class="detail-row"><div class="k">Тип</div><div class="v">${U.esc(d.mime || extOf(d.filename) || "—")}</div></div>
       <div class="detail-row"><div class="k">Загрузил</div><div class="v">${d.uploader ? U.esc(d.uploader.full_name) : "—"}</div></div>
       <div class="detail-row"><div class="k">Дата</div><div class="v">${U.fmtDateTime(d.created_at)}</div></div>
-      <div class="detail-row"><div class="k">Папка</div><div class="v">${U.esc((folders.find((f) => f.id === d.folder_id) || {}).name || "—")}</div></div>
-      ${d.description ? `<div class="section-title">Описание</div><div>${U.esc(d.description)}</div>` : ""}
+      <div class="field"><label>Название файла</label><input id="docEditName" value="${U.esc(d.filename)}" /></div>
+      <div class="field"><label>Папка (перемещение документа)</label>
+        <select id="docEditFolder">
+          <option value="" ${isRoot ? "selected" : ""}>— без папки (корень) —</option>
+          ${folderOpts}
+        </select>
+      </div>
+      <div class="field"><label>Описание</label><textarea id="docEditDescr" rows="2">${U.esc(d.description || "")}</textarea></div>
     `;
     const handle = Modal.open({
       title: "Документ",
       bodyHtml: body,
       wide: true,
       footerHtml: `<button class="btn btn-outline" id="docCopy">Скопировать ссылку</button>
-        <button class="btn" id="docDl">Скачать</button>`,
+        <button class="btn btn-outline" id="docDl">Скачать</button>
+        <button class="btn" id="docSave">Сохранить</button>`,
     });
     handle.modal.querySelector("#docDl").addEventListener("click", () => download(d.id));
     handle.modal.querySelector("#docCopy").addEventListener("click", async () => {
       try { await navigator.clipboard.writeText(docLink(d.id)); U.toast("Ссылка скопирована"); }
       catch { U.toast(docLink(d.id)); }
+    });
+    handle.modal.querySelector("#docSave").addEventListener("click", async () => {
+      const name = handle.modal.querySelector("#docEditName").value.trim();
+      if (!name) { U.toast("Введите название файла", true); return; }
+      const folderVal = handle.modal.querySelector("#docEditFolder").value;
+      try {
+        await API.patch("/api/documents/" + d.id, {
+          filename: name,
+          folder_id: folderVal ? Number(folderVal) : null,
+          description: handle.modal.querySelector("#docEditDescr").value,
+        });
+        U.toast("Документ сохранён");
+        handle.close();
+        await loadTree();
+        load();
+      } catch (e) { U.toast(e.message, true); }
     });
     openDocId = d.id;
   }

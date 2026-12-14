@@ -162,6 +162,7 @@ class FolderOut(BaseModel):
     id: int
     name: str
     parent_id: int | None = None
+    project_id: int | None = None
     documents_count: int = 0
     children_count: int = 0
 
