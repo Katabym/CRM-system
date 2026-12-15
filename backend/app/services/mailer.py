@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import logging
 import smtplib
+import ssl
 from email.header import Header
 from email.mime.application import MIMEApplication
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+from email.utils import parseaddr
 from pathlib import Path
 
 from ..config import settings
@@ -64,13 +66,21 @@ def send_email(to_email: str, subject: str, body: str, attachments=None) -> bool
         msg = _build_message(subject, body, files)
         msg["From"] = settings.smtp_from
         msg["To"] = to_email
+        envelope_from = parseaddr(settings.smtp_from)[1] or settings.smtp_from
 
-        with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15) as server:
-            if settings.smtp_tls:
+        if int(settings.smtp_ssl or 0):
+            server: smtplib.SMTP = smtplib.SMTP_SSL(
+                settings.smtp_host, settings.smtp_port,
+                context=ssl.create_default_context(), timeout=15,
+            )
+        else:
+            server = smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15)
+        with server:
+            if not int(settings.smtp_ssl or 0) and settings.smtp_tls:
                 server.starttls()
             if settings.smtp_user:
                 server.login(settings.smtp_user, settings.smtp_password)
-            server.sendmail(settings.smtp_from, [to_email], msg.as_string())
+            server.sendmail(envelope_from, [to_email], msg.as_string())
         logger.info("[EMAIL:smtp] отправлено %s (вложений: %s)", to_email, len(files))
         return True
     except Exception as exc:  # noqa: BLE001

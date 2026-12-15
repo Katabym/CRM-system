@@ -10,7 +10,7 @@ User=crm
 Group=crm
 WorkingDirectory=/opt/crm/backend
 ExecStart=/opt/crm/.venv/bin/python -m bot.bot
-Restart=always
+Restart=on-failure
 RestartSec=5
 Environment=PYTHONUNBUFFERED=1
 

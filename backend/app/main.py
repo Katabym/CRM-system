@@ -43,6 +43,7 @@ from .routers import (
     projects,
     stats,
     storage,
+    system,
     tasks,
     templates,
     users,
@@ -109,6 +110,7 @@ app.include_router(templates.router)
 app.include_router(messages.router)
 app.include_router(ai.router)
 app.include_router(agent_jobs.router)
+app.include_router(system.router)
 
 
 @app.get("/api/health")

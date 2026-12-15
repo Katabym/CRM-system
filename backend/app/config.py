@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_from: str = "CRM <noreply@example.com>"
     smtp_tls: int = 1
+    smtp_ssl: int = 0   # 1 — подключение через SMTP_SSL (порт 465), тогда SMTP_TLS не нужен
 
     # Telegram
     telegram_bot_token: str = ""

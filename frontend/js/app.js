@@ -239,6 +239,8 @@ const App = (function () {
           <button class="btn btn-outline" id="exportAllEmps" style="margin-top:10px">Скачать xlsx</button></div>
         <div class="stat-card"><div class="label">Роли пользователей</div>
           <button class="btn btn-outline" id="roleManage" style="margin-top:10px">Управлять ролями</button></div>
+        <div class="stat-card"><div class="label">Почта: проверка отправки</div>
+          <button class="btn btn-outline" id="testMailBtn" style="margin-top:10px">Отправить тестовое письмо</button></div>
       </div>
     `;
     document.getElementById("adminCreateUser").addEventListener("click", Admin.createUser);
@@ -246,6 +248,7 @@ const App = (function () {
     document.getElementById("exportAllTasks").addEventListener("click", () => Admin.download("/api/import/tasks-export", "all_tasks.xlsx"));
     document.getElementById("exportAllEmps").addEventListener("click", () => Admin.download("/api/import/employees-export", "employees.xlsx"));
     document.getElementById("roleManage").addEventListener("click", Admin.manageRoles);
+    document.getElementById("testMailBtn").addEventListener("click", Admin.testMail);
   }
 
   // ---- Прямые ссылки: #/doc/12, #/folder/3, #/task/45 ----
@@ -347,6 +350,16 @@ const App = (function () {
           catch (e) { U.toast(e.message, true); }
         });
       }
+    },
+    async testMail() {
+      const me = currentUser();
+      const to = prompt("Кому отправить тестовое письмо?", (me && me.email) || "");
+      if (to === null) return;
+      try {
+        const r = await API.post("/api/system/test-email", { to: to.trim() });
+        if (r.ok) U.toast(`Письмо отправлено: ${r.to} (${r.status})`);
+        else U.toast(`Письмо не отправлено: ${r.status}`, true);
+      } catch (e) { U.toast(e.message, true); }
     },
   };
 
