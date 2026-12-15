@@ -102,6 +102,7 @@ SMTP_USER=
 SMTP_PASSWORD=
 SMTP_FROM=CRM <noreply@example.ru>
 SMTP_TLS=1
+SMTP_SSL=0                           # 1 — для порта 465 (SMTP_SSL), тогда SMTP_TLS=0
 
 # SMS — заготовка (по умолчанию пишет в лог)
 SMS_PROVIDER=log
@@ -120,6 +121,9 @@ LLM_MAX_TOKENS=2500          # для reasoning-моделей ставьте с
 AGENT_RATE_LIMIT=20
 CHAT_ATTACH_MAX_MB=10        # лимит одного вложения в чате «Агент»
 CHAT_ATTACH_TOTAL_MB=15      # лимит всех вложений в одном запросе
+AGENT_JOB_MAX_RUB=20         # ориентир стоимости одного запуска задания агента
+AGENT_DAILY_LIMIT_RUB=100    # максимум расходов на задания агента в день
+AGENT_REPORT_MAX_CHARS=60000 # обрезка текста отчёта до сохранения
 ```
 
 Сгенерировать `SECRET_KEY`:
@@ -134,8 +138,11 @@ sudo chmod 600 /opt/crm/backend/.env
 ```
 
 > Включить реальную отправку почты: заполнить `SMTP_*` и поставить `MAIL_MODE=smtp`,
-> затем `sudo systemctl restart crm-api`. Проверить можно, отправив рассылку из задачи
-> и посмотрев журнал «Письма» (статус должен стать «Отправлено»).
+> затем `sudo systemctl restart crm-api`. Для Rambler (порт 465): `SMTP_PORT=465`,
+> `SMTP_SSL=1`, `SMTP_TLS=0`, `SMTP_FROM=CRM <тот же адрес>`.
+> Проверить можно в «Администрирование» → «Отправить тестовое письмо» (эндпоинт
+> `POST /api/system/test-email`), либо отправив рассылку из задачи и посмотрев журнал
+> «Письма» (статус должен стать «Отправлено»).
 
 ## 5. Первый запуск и создание администратора
 
